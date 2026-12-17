@@ -1,2 +1,17 @@
-{ "name": "@sweet/shared", "version": "0.1.0", "private": true, "type": "module",
-  "exports": { ".": "./src/index.ts" }, "scripts": { "typecheck": "tsc -p ." } }
+{
+  "name": "@sweet/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "tsx --test test/cake.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16"
+  }
+}

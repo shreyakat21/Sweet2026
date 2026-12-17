@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import {
   frostingColors, outlineAt, perimeter, TIER_HEIGHT, tierRadius,
@@ -16,7 +16,7 @@ interface Props {
 const rosette = rosetteGeometry();
 
 export function SmoothFrosting({ shape, tier, color }: Props) {
-  const geometry = useMemo(() => smoothShell(shape, tier), [shape, tier]);
+  const geometry = smoothShell(shape, tier);
   return <mesh geometry={geometry} material={material('frosting', frostingColors[color])} castShadow receiveShadow />;
 }
 
@@ -61,7 +61,7 @@ export function Rosettes(props: Props) {
 
 export function Ruffles(props: Props) {
   const { shape, tier, color } = props;
-  const ribbons = useMemo(() => ruffleRibbons(shape, tier), [shape, tier]);
+  const ribbons = ruffleRibbons(shape, tier);
   return (
     <>
       <SmoothFrosting {...props} />

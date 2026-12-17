@@ -59,7 +59,7 @@ export const spongeColors = {
 
 export const dripColors = {
   chocolate: '#4a2418',
-  caramel: '#cf7a2a',
+  caramel: '#c4822f',
   strawberry: '#ec4f7c',
 } as const;
 

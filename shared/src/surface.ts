@@ -87,7 +87,7 @@ export function unitOutline(shape: Shape): OutlinePoint[] {
   const hit = cache.get(shape);
   if (hit) return hit;
   let pts = resample(rawOutline(shape), RESOLUTION);
-  if (shape === 'heart') pts = resample(smooth(pts, 10, 3), RESOLUTION);
+  if (shape === 'heart') pts = resample(smooth(pts, 15, 3), RESOLUTION);
   const n = pts.length;
   const out = pts.map(([x, z], i) => {
     const a = pts[(i - 1 + n) % n]!;
@@ -143,4 +143,44 @@ export function resolveAnchor(shape: Shape, anchor: Anchor): { position: Vec3; n
     return { position: [p.x * anchor.v, base + TIER_HEIGHT, p.z * anchor.v], normal: [0, 1, 0] };
   }
   return { position: [p.x, base + anchor.v * TIER_HEIGHT, p.z], normal: [p.nx, 0, p.nz] };
+}
+
+/** How close to a tier's edges things may be placed, as fractions. */
+const TOP_EDGE = 0.94;
+const SIDE_MIN = 0.1;
+const SIDE_MAX = 0.88;
+/** Clearance kept around the foot of the tier above. */
+const TIER_GAP = 0.08;
+
+const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
+
+/** Keep an anchor on a surface that exists and isn't hidden under the next tier. */
+export function clampAnchor(tierCount: number, anchor: Anchor): Anchor {
+  const tier = clamp(Math.round(anchor.tier), 0, tierCount - 1);
+  const u = ((anchor.u % 1) + 1) % 1;
+  if (anchor.face === 'side') return { tier, face: 'side', u, v: clamp(anchor.v, SIDE_MIN, SIDE_MAX) };
+  // Tiers share an outline at different scales, so the covered area is a plain ratio.
+  const covered = tier < tierCount - 1 ? (tierRadius(tier + 1) + TIER_GAP) / tierRadius(tier) : 0;
+  return { tier, face: 'top', u, v: clamp(anchor.v, covered, TOP_EDGE) };
+}
+
+/** Turn a point on a tier's surface (relative to the bottom of the cake) into an anchor. */
+export function anchorFromPoint(shape: Shape, tierCount: number, tier: number, face: Anchor['face'], point: Vec3): Anchor {
+  const pts = unitOutline(shape);
+  const r = tierRadius(tier);
+  const [x, y, z] = [point[0] / r, point[1], point[2] / r];
+  const reach = Math.hypot(x, z);
+  let best = 0;
+  let score = -Infinity;
+  pts.forEach((p, i) => {
+    // On top, match the direction from the center. On the side, take the nearest outline point.
+    const s = face === 'top' ? (p.x * x + p.z * z) / Math.hypot(p.x, p.z) : -Math.hypot(p.x - x, p.z - z);
+    if (s > score) {
+      score = s;
+      best = i;
+    }
+  });
+  const edge = pts[best]!;
+  const v = face === 'top' ? reach / Math.hypot(edge.x, edge.z) : (y - tierBase(tier)) / TIER_HEIGHT;
+  return clampAnchor(tierCount, { tier, face, u: best / pts.length, v });
 }

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { colors } from '@sweet/shared';
 import { merge, part } from '../../lib/geometry';
-import { material } from '../../lib/materials';
+import type { ToppingDef } from './define';
 
 const petal = new THREE.SphereGeometry(0.07, 16, 12);
 const palettes = [colors.lavender, colors.cream, colors.strawberry];
 
-const geometries = palettes.map((color) => {
+const looks = palettes.map((color) => {
   const parts = [
     part(new THREE.SphereGeometry(0.048, 16, 12), colors.butter, { position: [0, 0.04, 0], scale: [1, 0.7, 1] }),
   ];
@@ -19,6 +19,6 @@ const geometries = palettes.map((color) => {
   return merge(parts);
 });
 
-export const Flower = ({ seed }: { seed: number }) => (
-  <mesh geometry={geometries[seed % geometries.length]} material={material('frosting', 'vertex')} castShadow receiveShadow />
-);
+export const flower: ToppingDef = {
+  label: 'Flower', looks, material: 'frosting', grab: { y: 0.04, r: 0.16 }, scale: 1.15,
+};

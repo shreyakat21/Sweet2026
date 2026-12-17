@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
-type Kind = 'frosting' | 'glossy' | 'ceramic' | 'sponge' | 'matte' | 'gold' | 'ribbon';
+export type MaterialKind = 'frosting' | 'glossy' | 'ceramic' | 'sponge' | 'matte' | 'gold' | 'ribbon';
 
-const recipes: Record<Kind, THREE.MeshPhysicalMaterialParameters> = {
+const recipes: Record<MaterialKind, THREE.MeshPhysicalMaterialParameters> = {
   frosting: { roughness: 0.58 },
   ribbon: { roughness: 0.58, side: THREE.DoubleSide },
   glossy: { roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12 },
@@ -15,7 +15,7 @@ const recipes: Record<Kind, THREE.MeshPhysicalMaterialParameters> = {
 const cache = new Map<string, THREE.MeshStandardMaterial>();
 
 /** Shared toy-bakery materials. Pass 'vertex' to use per-vertex colors. */
-export function material(kind: Kind, color: string): THREE.MeshStandardMaterial {
+export function material(kind: MaterialKind, color: string): THREE.MeshStandardMaterial {
   const key = `${kind}:${color}`;
   let m = cache.get(key);
   if (!m) {

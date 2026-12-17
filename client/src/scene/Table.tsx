@@ -2,8 +2,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { loft } from '../lib/geometry';
 import { ginghamTexture } from '../lib/textures';
-import { Macaron } from '../cake/toppings/Macaron';
-import { Strawberry } from '../cake/toppings/Strawberry';
+import { ToppingModel } from '../cake/ToppingModel';
 
 const RADIUS = 3.5;
 const CHECK = 0.62;
@@ -56,13 +55,13 @@ export function Table() {
       <Tablecloth />
       {/* A few treats left out on the counter. */}
       <group position={[2.25, 0, 1.5]} scale={1.25}>
-        <Macaron seed={1} />
-        <group position={[0.02, 0.27, 0]} rotation-y={1}><Macaron seed={0} /></group>
-        <group position={[0.36, 0.18, 0.14]} rotation={[0, 0.4, 1.25]}><Macaron seed={2} /></group>
+        <ToppingModel type="macaron" seed={1} />
+        <group position={[0.02, 0.27, 0]} rotation-y={1}><ToppingModel type="macaron" seed={0} /></group>
+        <group position={[0.36, 0.18, 0.14]} rotation={[0, 0.4, 1.25]}><ToppingModel type="macaron" seed={2} /></group>
       </group>
       <group position={[-2.35, 0.17, 1.35]} scale={1.1}>
-        <group rotation={[1.5, 0, 0.5]}><Strawberry /></group>
-        <group position={[-0.42, 0, 0.05]} rotation={[1.45, 0, -0.9]}><Strawberry /></group>
+        <group rotation={[1.5, 0, 0.5]}><ToppingModel type="strawberry" seed={0} /></group>
+        <group position={[-0.42, 0, 0.05]} rotation={[1.45, 0, -0.9]}><ToppingModel type="strawberry" seed={0} /></group>
       </group>
     </group>
   );

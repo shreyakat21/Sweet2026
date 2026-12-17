@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { material } from '../../lib/materials';
+import { part } from '../../lib/geometry';
+import type { ToppingDef } from './define';
 
 /** Puffy five-point star with rounded tips, centered, facing +z. */
 const geometry = (() => {
@@ -23,16 +24,11 @@ const geometry = (() => {
   });
   geo.center();
   geo.scale(0.135, 0.135, 0.135);
-  return geo;
+  return part(geo, '#ffd45e');
 })();
 
-/** Stands up on top of the cake, lies flat against its sides. */
-export function Star({ upright, big = false }: { upright: boolean; big?: boolean }) {
-  const s = big ? 2.5 : 0.9;
-  return (
-    <mesh
-      geometry={geometry} material={material('gold', '#ffd45e')} scale={s}
-      position-y={upright ? 0.12 * s : 0.02} rotation-x={upright ? 0 : -Math.PI / 2} castShadow receiveShadow
-    />
-  );
-}
+
+export const star: ToppingDef = {
+  label: 'Gold star', looks: [geometry], material: 'gold', grab: { y: 0.16, r: 0.2 },
+  stands: { lift: 0.135, flat: 0.025 }, scale: 1.15,
+};

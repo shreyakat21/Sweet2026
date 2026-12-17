@@ -11,13 +11,14 @@ interface Props {
   children: ReactNode;
   onClick: () => void;
   tone?: keyof typeof tones;
-  size?: 'lg' | 'md';
+  size?: 'lg' | 'md' | 'sm';
 }
 
 /** Two macaron shells with cream between them. Pressing squashes the filling. */
 export function MacaronButton({ children, onClick, tone = 'pink', size = 'lg' }: Props) {
   const { top, edge } = tones[tone];
   const lg = size === 'lg';
+  const box = { lg: 'h-[92px] w-64 text-2xl', md: 'h-[70px] w-44 text-lg', sm: 'h-[54px] w-24 shrink-0 text-base' }[size];
   const foot = {
     backgroundImage: `radial-gradient(circle at 5px 4px, ${edge} 5px, transparent 5.5px)`,
     backgroundSize: '10px 9px',
@@ -25,7 +26,7 @@ export function MacaronButton({ children, onClick, tone = 'pink', size = 'lg' }:
   return (
     <motion.button
       type="button" onClick={onClick} initial="rest" animate="rest" whileHover="hover" whileTap="press"
-      className={`relative block font-display font-semibold text-cocoa select-none ${lg ? 'h-[92px] w-64 text-2xl' : 'h-[70px] w-44 text-lg'}`}
+      className={`relative block font-display font-semibold text-cocoa select-none ${box}`}
     >
       <motion.span
         className="absolute inset-x-3 -bottom-2 h-5 rounded-full bg-cocoa/25 blur-md"
@@ -36,7 +37,7 @@ export function MacaronButton({ children, onClick, tone = 'pink', size = 'lg' }:
       <motion.span
         className="absolute inset-x-0 top-0 grid h-[60%] place-items-center rounded-[34px_34px_12px_12px] shadow-[inset_0_3px_0_rgb(255_255_255/0.55),inset_0_-6px_10px_rgb(92_58_46/0.08)]"
         style={{ background: top }}
-        variants={{ rest: { y: 0, scaleY: 1 }, hover: { y: -3, scaleY: 1.03 }, press: { y: lg ? 11 : 8, scaleY: 0.94 } }}
+        variants={{ rest: { y: 0, scaleY: 1 }, hover: { y: -3, scaleY: 1.03 }, press: { y: lg ? 11 : size === 'md' ? 8 : 6, scaleY: 0.94 } }}
         transition={{ type: 'spring', stiffness: 520, damping: 16 }}
       >
         <span className="absolute inset-x-2 -bottom-[5px] h-[9px]" style={foot} />

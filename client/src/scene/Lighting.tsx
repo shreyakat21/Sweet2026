@@ -17,8 +17,8 @@ export function Lighting({ shadowSize }: { shadowSize: number }) {
         <color attach="background" args={['#e8c9c0']} />
         <Lightformer form="rect" intensity={4} color="#fff1dc" position={[4, 5, 4]} scale={[5, 4, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={2} color="#ffe0ec" position={[-6, 2, 2]} scale={[4, 6, 1]} target={[0, 0, 0]} />
-        <Lightformer form="rect" intensity={2.4} color="#e8e2ff" position={[0, 4, -7]} scale={[8, 4, 1]} target={[0, 0, 0]} />
-        <Lightformer form="circle" intensity={2.5} color="#ffffff" position={[0, 8, 0]} scale={4} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={1} color="#f6e4ee" position={[0, 4, -7]} scale={[8, 4, 1]} target={[0, 0, 0]} />
+        <Lightformer form="circle" intensity={1.1} color="#ffffff" position={[0, 8, 0]} scale={4} target={[0, 0, 0]} />
       </Environment>
     </>
   );

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { colors } from '@sweet/shared';
 import { merge, part, turned } from '../../lib/geometry';
-import { material } from '../../lib/materials';
+import type { ToppingDef } from './define';
 
 const H = 0.36;
 
@@ -36,9 +36,9 @@ const geometry = (() => {
   parts.push(part(new THREE.CapsuleGeometry(0.013, 0.05, 4, 8), colors.leaf, {
     position: [0, H + 0.03, 0], rotation: [0.2, 0, 0.25],
   }));
-  return merge(parts);
+  return merge(parts).translate(0, -0.03, 0);
 })();
 
-export const Strawberry = () => (
-  <mesh geometry={geometry} material={material('glossy', 'vertex')} position-y={-0.03} castShadow receiveShadow />
-);
+export const strawberry: ToppingDef = {
+  label: 'Strawberry', looks: [geometry], material: 'glossy', grab: { y: 0.17, r: 0.21 },
+};

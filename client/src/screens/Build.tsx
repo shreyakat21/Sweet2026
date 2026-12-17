@@ -1,35 +1,61 @@
-import { motion } from 'framer-motion';
-import { PLATES, type Plate } from '@sweet/shared';
-import { useGame } from '../store/game';
+import { useEffect } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { STEPS, useGame } from '../store/game';
 import { MacaronButton } from '../ui/MacaronButton';
-import { PlateIcon } from '../ui/PlateIcon';
+import { RoundButton } from '../ui/RoundButton';
+import { StepBar } from '../ui/StepBar';
+import { stepPanels } from './BuildSteps';
 
-const names: Record<Plate, string> = { plate: 'Round plate', stand: 'Cake stand', board: 'Wooden board', doily: 'Doily' };
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      const s = useGame.getState();
+      const topping = s.cake.toppings.find((t) => t.id === s.selected);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        s.undo();
+      } else if (e.key === 'Escape') {
+        s.setTool(null);
+      } else if (topping && (e.key === 'Delete' || e.key === 'Backspace')) {
+        s.select(null);
+        s.dispatch({ type: 'topping:remove', id: topping.id });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
 
-/** Step one of the builder. The remaining steps arrive in milestone 2. */
 export function Build() {
-  const { plate, setPlate, goTo } = useGame();
+  const { step, setStep, goTo, undo } = useGame();
+  const canUndo = useGame((s) => s.history.some((h) => h.playerId === s.me.id));
+  const at = STEPS.indexOf(step);
+  const { title, Panel } = stepPanels[step];
+  const next = STEPS[at + 1];
+  useShortcuts();
   return (
-    <motion.main className="pointer-events-none absolute inset-0 flex flex-col items-center justify-between p-5 pb-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <div className="pointer-events-auto self-start"><MacaronButton size="md" tone="lavender" onClick={() => goTo('landing')}>Back</MacaronButton></div>
-      <motion.section
-        className="glass pointer-events-auto w-full max-w-2xl rounded-[32px] p-5"
-        initial={{ y: 80 }} animate={{ y: 0 }} transition={{ type: 'spring', stiffness: 220, damping: 20 }}
-      >
-        <h2 className="mb-3 text-center font-display text-2xl font-semibold">What's your cake sitting on?</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="radiogroup" aria-label="Cake stand">
-          {PLATES.map((p) => (
-            <motion.button
-              key={p} type="button" role="radio" aria-checked={plate === p} onClick={() => setPlate(p)}
-              whileHover={{ y: -3 }} whileTap={{ scale: 0.92, scaleY: 0.86 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }}
-              className={`flex flex-col items-center gap-1 rounded-3xl border-[3px] px-2 py-3 font-bold transition-colors ${plate === p ? 'border-strawberry bg-blush' : 'border-transparent bg-white/70'}`}
-            >
-              <PlateIcon type={p} />
-              {names[p]}
-            </motion.button>
-          ))}
+    <motion.main
+      className="pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-between p-3 sm:p-5"
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+    >
+      <header className="flex w-full items-center justify-between gap-2">
+        <span className="pointer-events-auto"><RoundButton big label="Home" icon="home" onClick={() => goTo('landing')} /></span>
+        <StepBar />
+        <span className="pointer-events-auto"><RoundButton big label="Undo my last change" icon="undo" onClick={undo} disabled={!canUndo} /></span>
+      </header>
+      <section className="glass pointer-events-auto w-full max-w-3xl rounded-[30px] p-3 sm:p-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <MacaronButton size="sm" tone="lavender" onClick={() => (at ? setStep(STEPS[at - 1]!) : goTo('landing'))}>Back</MacaronButton>
+          <h2 className="text-center font-display text-lg leading-tight font-semibold sm:text-2xl">{title}</h2>
+          {next ? <MacaronButton size="sm" onClick={() => setStep(next)}>Next</MacaronButton> : <span className="w-24 shrink-0" />}
         </div>
-      </motion.section>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={step} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}>
+            <Panel />
+          </motion.div>
+        </AnimatePresence>
+      </section>
     </motion.main>
   );
 }

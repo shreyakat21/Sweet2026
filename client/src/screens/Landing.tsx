@@ -5,6 +5,7 @@ import { useGame } from '../store/game';
 
 export function Landing() {
   const goTo = useGame((s) => s.goTo);
+  const startBaking = useGame((s) => s.startBaking);
   return (
     <motion.main
       className="pointer-events-none absolute inset-0 flex flex-col items-center justify-between px-6 pt-[max(2rem,5vh)] pb-[max(1.75rem,4vh)] lg:items-start lg:justify-center lg:gap-10 lg:pl-[7vw]"
@@ -23,7 +24,7 @@ export function Landing() {
         className="pointer-events-auto flex flex-col items-center gap-4 sm:flex-row sm:gap-5"
         initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.15, type: 'spring', damping: 14 }}
       >
-        <MacaronButton onClick={() => goTo('build')}>Start Game</MacaronButton>
+        <MacaronButton onClick={startBaking}>Start Game</MacaronButton>
         <MacaronButton tone="mint" onClick={() => goTo('gallery')}>Saved Cakes</MacaronButton>
       </motion.div>
     </motion.main>

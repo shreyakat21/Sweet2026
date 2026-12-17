@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { colors } from '@sweet/shared';
 import { merge, part, turned } from '../../lib/geometry';
-import { material } from '../../lib/materials';
+import type { ToppingDef } from './define';
 
 const geometry = (() => {
   const R = 0.13;
@@ -25,9 +25,9 @@ const geometry = (() => {
     part(new THREE.SphereGeometry(0.06, 14, 10), colors.leaf, {
       position: [0.1, 0.45, 0.05], rotation: [0.5, -0.6, -0.4], scale: [1.2, 0.18, 0.6],
     }),
-  ]);
+  ]).translate(0, -0.015, 0);
 })();
 
-export const Cherry = () => (
-  <mesh geometry={geometry} material={material('glossy', 'vertex')} position-y={-0.015} castShadow receiveShadow />
-);
+export const cherry: ToppingDef = {
+  label: 'Cherry', looks: [geometry], material: 'glossy', grab: { y: 0.14, r: 0.17 },
+};

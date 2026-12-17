@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
+import { tick } from '../lib/tick';
 
 interface Props {
   children: ReactNode;
@@ -19,7 +20,7 @@ export function DropIn({ children, delay = 0, height = 2.5, squash = 0.28 }: Pro
   useFrame((_, delta) => {
     const g = ref.current;
     if (!g || time.current > FALL + 1.6) return;
-    time.current += Math.min(delta, 1 / 30);
+    time.current += tick(delta);
     const t = time.current;
     if (t <= 0) return;
     g.visible = true;

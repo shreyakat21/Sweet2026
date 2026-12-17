@@ -1,6 +1,6 @@
 import { colors, macaronColors } from '@sweet/shared';
 import { merge, part, turned } from '../../lib/geometry';
-import { material } from '../../lib/materials';
+import type { ToppingDef } from './define';
 
 const R = 0.185;
 
@@ -17,17 +17,14 @@ const shell = (() => {
 
 const filling = turned([[0, 0], [R * 0.86, 0], [R * 0.95, 0.025], [R * 0.86, 0.05], [0, 0.05]], 40);
 
-const geometries = macaronColors.map((color) =>
+const looks = macaronColors.map((color) =>
   merge([
     part(shell, color, { position: [0, 0.125, 0], rotation: [Math.PI, 0.4, 0] }),
     part(filling, colors.cream, { position: [0, 0.117, 0] }),
     part(shell, color, { position: [0, 0.16, 0] }),
-  ]),
+  ]).rotateX(0.1).rotateZ(0.06),
 );
 
-export const Macaron = ({ seed }: { seed: number }) => (
-  <mesh
-    geometry={geometries[seed % geometries.length]} material={material('matte', 'vertex')}
-    rotation={[0.1, 0, 0.06]} castShadow receiveShadow
-  />
-);
+export const macaron: ToppingDef = {
+  label: 'Macaron', looks, material: 'matte', grab: { y: 0.13, r: 0.21 },
+};

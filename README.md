@@ -17,6 +17,7 @@ Open http://localhost:5180. The game server runs alongside it on port 3180 (chec
 |---|---|
 | `npm run dev` | Starts the client and server together |
 | `npm run typecheck` | Checks types in every package |
+| `npm test` | Tests the shared cake rules |
 | `npm run build` | Builds the client into `client/dist` |
 | `npm start` | Runs the server on `PORT`, or 3180 |
 
@@ -34,7 +35,7 @@ The bakery behind the cake is a small 3D room, drawn once at startup through a l
 ## Milestones
 
 - [x] 1. Scene, stands, camera, landing page
-- [ ] 2. Solo cake builder
+- [x] 2. Solo cake builder
 - [ ] 3. Accomplishment flags
 - [ ] 4. Candle, blow detection, fireworks
 - [ ] 5. Save, gallery, PNG export

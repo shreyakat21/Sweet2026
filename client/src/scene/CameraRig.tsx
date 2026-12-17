@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { CameraControls, CameraControlsImpl } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
+import { tick } from '../lib/tick';
 
 export interface CameraView {
   /** Height of the point the camera looks at. */
@@ -47,7 +48,7 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
 
   useFrame((_, delta) => {
     const c = controls.current;
-    if (c && spin && !held.current) c.azimuthAngle += Math.min(delta, 0.05) * 0.22;
+    if (c && spin && !held.current) c.azimuthAngle += tick(delta) * 0.22;
   });
 
   return (

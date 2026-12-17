@@ -7,6 +7,20 @@ import { loft, noise3 } from '../lib/geometry';
 
 const H = TIER_HEIGHT;
 
+/** Keep built geometry, so flipping between shapes and styles is instant and nothing leaks. */
+function remember<A extends (string | number)[], R>(build: (...args: A) => R): (...args: A) => R {
+  const cache = new Map<string, R>();
+  return (...args) => {
+    const key = args.join('|');
+    let hit = cache.get(key);
+    if (hit === undefined) {
+      hit = build(...args);
+      cache.set(key, hit);
+    }
+    return hit;
+  };
+}
+
 function columns(shape: Shape, radius: number, n: number): OutlinePoint[] {
   return Array.from({ length: n }, (_, i) => outlineAt(shape, radius, i / n));
 }
@@ -54,16 +68,16 @@ function slab(
 }
 
 /** Puffy, slightly hand-spread buttercream shell. */
-export function smoothShell(shape: Shape, tier: number): THREE.BufferGeometry {
+export const smoothShell = remember((shape: Shape, tier: number): THREE.BufferGeometry => {
   return slab(shape, tierRadius(tier), slabProfile(0, H, 0.06, TIER_BEVEL, 0, 24), 200, ([x, y, z], row) => {
     const puff = Math.sin((y / H) * Math.PI) * 0.02;
     const knife = row.spread === 1 ? Math.sin(y * 46 + noise3(x * 1.4, 0, z * 1.4) * 2.2) * 0.0045 : 0;
     return puff + knife + noise3(x * 2.2 + 9, y * 3, z * 2.2 + tier * 5) * 0.012;
   });
-}
+});
 
 /** Alternating sponge and cream layers for a naked cake. */
-export function nakedLayers(shape: Shape, tier: number) {
+export const nakedLayers = remember((shape: Shape, tier: number) => {
   const r = tierRadius(tier);
   const cream = 0.06;
   const sponge = (H - cream * 3) / 3;
@@ -81,10 +95,10 @@ export function nakedLayers(shape: Shape, tier: number) {
     );
   }
   return out;
-}
+});
 
 /** Wavy ribbons stacked around the side, each flaring out at its lower edge. */
-export function ruffleRibbons(shape: Shape, tier: number): THREE.BufferGeometry[] {
+export const ruffleRibbons = remember((shape: Shape, tier: number): THREE.BufferGeometry[] => {
   const cols = 480;
   const r = tierRadius(tier);
   const ring = columns(shape, r, cols);
@@ -105,10 +119,13 @@ export function ruffleRibbons(shape: Shape, tier: number): THREE.BufferGeometry[
       return [o.x + o.nx * out, Math.max(0.01, y), o.z + o.nz * out];
     });
   });
-}
+});
 
-/** Glaze poured over the top, with rounded drips of uneven length. */
-export function dripGeometry(shape: Shape, tier: number, seed: number): THREE.BufferGeometry {
+/**
+ * Glaze poured over the top, with rounded drips of uneven length. `lift` holds the
+ * drips out from the side so they run over raised frosting such as ruffles.
+ */
+export const dripGeometry = remember((shape: Shape, tier: number, seed: number, lift: number): THREE.BufferGeometry => {
   const rand = seededRandom(seed * 31 + tier * 977 + 5);
   const cols = 720;
   const r = tierRadius(tier);
@@ -156,8 +173,9 @@ export function dripGeometry(shape: Shape, tier: number, seed: number): THREE.Bu
       const t = 1 - j / side; // 1 at the drip's tip, 0 at the rim
       const tip = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.72) / 0.28) ** 2));
       const belly = film + body[i]! * (0.04 + 0.03 * Math.exp(-(((t - 0.78) / 0.2) ** 2)));
-      const out = belly * tip - (1 - tip) * 0.012;
-      return [o.x + o.nx * out, H - bevel - t * run[i]!, o.z + o.nz * out];
+      const fall = t * run[i]!;
+      const out = belly * tip - (1 - tip) * 0.012 + lift * Math.min(1, fall / 0.12) * (0.55 + 0.45 * tip);
+      return [o.x + o.nx * out, H - bevel - fall, o.z + o.nz * out];
     }
     if (j < side + arc) {
       const a = ((j - side) / arc) * (Math.PI / 2);
@@ -168,7 +186,7 @@ export function dripGeometry(shape: Shape, tier: number, seed: number): THREE.Bu
     const spread = caps[j - side - arc]!;
     return [(o.x - o.nx * bevel) * spread, H + film, (o.z - o.nz * bevel) * spread];
   });
-}
+});
 
 /** A piped swirl: twisted star-shaped peaks, like a meringue kiss. */
 export function rosetteGeometry(): THREE.BufferGeometry {
@@ -186,3 +204,13 @@ export function rosetteGeometry(): THREE.BufferGeometry {
     return [Math.cos(a) * rr + lean, t * 1.2, Math.sin(a) * rr];
   });
 }
+
+/** Simple invisible stand-in for a tier, used to find where the pointer lands. */
+export const hitGeometry = remember((shape: Shape, tier: number): THREE.BufferGeometry => {
+  const ring = columns(shape, tierRadius(tier), 96);
+  const rows: [number, number][] = [[1, 0], [1, H], [0, H]];
+  return loft(96, 3, (i, j) => {
+    const [spread, y] = rows[j]!;
+    return [ring[i]!.x * spread, y, ring[i]!.z * spread];
+  });
+});
