@@ -1,6 +1,6 @@
 import { MAX_TIERS, MAX_TOPPINGS } from './constants';
 import { clampAnchor } from './surface';
-import { settleFlags } from './flagActions';
+import { applyFlagAction, settleFlags, type FlagAction } from './flagActions';
 import type { Anchor, Cake, Flag, Plate, Shape, Tier, Topping } from './types';
 
 export type CakeAction =
@@ -84,6 +84,17 @@ export interface Edit {
   changes: { key: string; before: unknown; after: unknown }[];
 }
 
+/** Make one change under the rules. Returns the same object when nothing changes. */
+export function applyAction(bake: Bake, action: CakeAction | FlagAction, playerId: string): Bake {
+  const { cake, flags } = bake;
+  if (action.type.startsWith('flag:')) {
+    const next = applyFlagAction(cake, flags, action as FlagAction, playerId);
+    return next === flags ? bake : { cake, flags: next };
+  }
+  const next = applyCakeAction(cake, action as CakeAction);
+  return next === cake ? bake : { cake: next, flags: settleFlags(next, flags) };
+}
+
 type Flat = Map<string, unknown>;
 
 function flatten({ cake, flags }: Bake): Flat {
@@ -147,4 +158,33 @@ export function undoLast(bake: Bake, history: Edit[], playerId: string): Bake & 
     if (next) return { ...next, history: rest };
   }
   return { ...bake, history: rest };
+}
+
+/**
+ * Set exactly the fields someone else's change touched, with no rules applied,
+ * so every copy ends up the same. Anything untouched keeps its identity.
+ */
+export function applyChanges({ cake, flags }: Bake, changes: { key: string; after?: unknown }[]): Bake {
+  const next = { ...cake };
+  let planted = flags;
+  const put = <T extends { id: string }>(list: T[], id: string, item: T | undefined): T[] => {
+    if (!item) return list.filter((x) => x.id !== id);
+    return list.some((x) => x.id === id) ? list.map((x) => (x.id === id ? item : x)) : [...list, item];
+  };
+  for (const { key, after } of changes) {
+    const [kind, name = '', field = ''] = key.split(':');
+    if (kind === 'plate') next.plate = after as Plate;
+    if (kind === 'shape') next.shape = after as Shape;
+    if (kind === 'topping') next.toppings = put(next.toppings, name, (after ?? undefined) as Topping | undefined);
+    if (kind === 'flag') planted = put(planted, name, (after ?? undefined) as Flag | undefined);
+    if (kind === 'tier') {
+      const tiers = [...next.tiers];
+      const at = Number(name);
+      // Tiers only come off the top, and lose every field at once.
+      if (after === undefined || after === null) tiers.length = Math.min(tiers.length, at);
+      else tiers[at] = { ...tiers[at], [field]: after } as Tier;
+      next.tiers = tiers;
+    }
+  }
+  return { cake: next, flags: planted };
 }

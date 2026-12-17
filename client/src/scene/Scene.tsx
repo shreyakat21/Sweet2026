@@ -73,7 +73,8 @@ function useView(wide: boolean): CameraView {
   const focus = useFlagFocus();
   const viewing = useGame((s) => s.viewing);
   const front = useMemo(() => (viewing ? clearestView(viewing.cake, viewing.flags, viewing.candle) : 0), [viewing]);
-  if (screen === 'landing') {
+  if (screen === 'lobby' && !wide) return { height: 1.75, distance: 11.5, shift: [0, 0.3], spin: true };
+  if (screen === 'landing' || screen === 'lobby') {
     return wide
       ? { height: 1.75, distance: 9.6, shift: [0.2, 0], spin: true }
       : { height: 1.75, distance: 9.1, shift: [0, -0.04], spin: true };
@@ -117,12 +118,15 @@ function WorkingCake() {
   const { cake, flags, step, beat, moving, hovered, selected, reached, phase, candle } = useGame();
   const angle = useCandleAngle();
   const building = phase === 'build';
+  const sharing = useGame((s) => s.room !== null);
   const standing = useMemo(() => {
     if (!building) return makeRoom(cake, flags, candle, angle);
     return moving ? flags.map((f) => (f.id === moving.id ? { ...f, anchor: moving.anchor } : f)) : flags;
   }, [cake, flags, moving, building, candle, angle]);
   // Before frosting, show bare layers so the sponge choices are visible.
-  const bare = STEPS.indexOf(step) < STEPS.indexOf('frosting');
+  // Once a buddy has started decorating, only the sponge step takes the frosting off.
+  const frosted = STEPS.indexOf('frosting');
+  const bare = STEPS.indexOf(step) < frosted && (!sharing || step === 'tiers' || reached < frosted);
   const shown = useMemo(() => ({
     ...cake,
     tiers: bare ? cake.tiers.map((t) => ({ ...t, frosting: 'naked' as const, drip: 'none' as const })) : cake.tiers,

@@ -30,28 +30,28 @@ export const cleanName = (name: string): string =>
 export const credit = (bakers: Pick<Player, 'name'>[]): string =>
   bakers.map((b) => cleanName(b.name)).filter(Boolean).join(' & ') || 'a mystery baker';
 
-// Everything below reads data we can't trust: storage can be edited, and later the network can send anything.
+// Everything below reads data we can't trust: storage can be edited, and the network can send anything.
 
 type Loose = Record<string, unknown>;
-const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
+export const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+export const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
 const keyOf = <T extends object>(table: T, v: unknown): v is keyof T & string => typeof v === 'string' && Object.hasOwn(table, v);
 
-function parseAnchor(v: unknown, tiers: number): Anchor | null {
+export function parseAnchor(v: unknown, tiers: number): Anchor | null {
   if (!isObject(v) || !isNumber(v.tier) || !isNumber(v.u) || !isNumber(v.v)) return null;
   if (v.face !== 'top' && v.face !== 'side') return null;
   return clampAnchor(tiers, { tier: v.tier, face: v.face, u: v.u, v: v.v });
 }
 
-function parseTier(v: unknown): Tier | null {
+export function parseTier(v: unknown): Tier | null {
   if (!isObject(v) || !oneOf(FLAVORS, v.flavor) || !oneOf(FROSTINGS, v.frosting)) return null;
   if (!keyOf(frostingColors, v.frostingColor) || !oneOf(DRIPS, v.drip)) return null;
   return { flavor: v.flavor, frosting: v.frosting, frostingColor: v.frostingColor, drip: v.drip };
 }
 
-function parseTopping(v: unknown, tiers: number): Topping | null {
+export function parseTopping(v: unknown, tiers: number): Topping | null {
   if (!isObject(v) || !isId(v.id) || !oneOf(TOPPINGS, v.type) || !isNumber(v.rotation) || !isNumber(v.seed) || !isId(v.addedBy)) return null;
   const anchor = parseAnchor(v.anchor, tiers);
   return anchor && { id: v.id, type: v.type, anchor, rotation: v.rotation, seed: v.seed, addedBy: v.addedBy };

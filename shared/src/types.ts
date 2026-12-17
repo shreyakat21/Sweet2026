@@ -9,7 +9,9 @@ export const TOPPINGS = [
   'strawberry', 'cherry', 'macaron', 'donut', 'chocolate', 'flower', 'star', 'sprinkles', 'numbers',
 ] as const;
 export const CANDLES = ['numbers', 'striped'] as const;
-export const PHASES = ['lobby', 'build', 'flags', 'wish', 'celebrate'] as const;
+export const PHASES = ['lobby', 'build', 'wish', 'celebrate'] as const;
+/** The recipe, in order. */
+export const STEPS = ['plate', 'shape', 'tiers', 'frosting', 'drip', 'toppings', 'flags'] as const;
 
 export type Plate = (typeof PLATES)[number];
 export type Shape = (typeof SHAPES)[number];
@@ -18,6 +20,7 @@ export type FrostingStyle = (typeof FROSTINGS)[number];
 export type DripType = (typeof DRIPS)[number];
 export type ToppingType = (typeof TOPPINGS)[number];
 export type CandleStyle = (typeof CANDLES)[number];
+export type Step = (typeof STEPS)[number];
 export type Phase = (typeof PHASES)[number];
 
 export interface Player {
@@ -72,14 +75,4 @@ export interface Cake {
   shape: Shape;
   tiers: Tier[];
   toppings: Topping[];
-}
-
-export interface Room {
-  code: string;
-  players: Player[];
-  phase: Phase;
-  cake: Cake;
-  flags: Flag[];
-  candleLit: boolean;
-  settings: { blowTogether: boolean };
 }

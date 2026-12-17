@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { colors, MAX_NAME } from '@sweet/shared';
+import { colors, credit, MAX_NAME } from '@sweet/shared';
 import { downloadCard, longDate } from '../lib/bakeryCard';
 import { finishedCake, thumbnail } from '../lib/finished';
 import { useRoomy } from '../lib/roomy';
@@ -31,19 +31,18 @@ export function Banner() {
 
 /** "Baked by" line, with a blank to sign your own name on. */
 function Signature() {
-  const { players, me, setName } = useGame();
+  const { players, me, setName, room } = useGame();
   const others = players.filter((p) => p.id !== me.id && p.name);
   return (
     <div className="text-center">
       <p className="flex flex-wrap items-baseline justify-center gap-x-2 font-display text-xl font-semibold sm:text-2xl">
-        <label htmlFor="signature">Baked by</label>
-        <input
+        {room ? <span>Baked by {credit(players)}</span> : <><label htmlFor="signature">Baked by</label><input
           id="signature" value={me.name} maxLength={MAX_NAME} placeholder="your name" autoComplete="off" spellCheck={false}
           onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
           style={{ width: `${Math.max(me.name.length, 9) * 0.62 + 1}em` }}
           className="rounded-xl border-2 border-dashed border-strawberry bg-white/70 px-2 text-center text-strawberry-deep outline-none placeholder:text-cocoa-soft/60 focus:border-solid focus:bg-white"
         />
-        {others.map((p) => <span key={p.id}>&amp; {p.name}</span>)}
+        {others.map((p) => <span key={p.id}>&amp; {p.name}</span>)}</>}
       </p>
       <p className="mt-0.5 text-sm font-bold text-cocoa-soft">{longDate(Date.now())}</p>
     </div>
@@ -62,8 +61,12 @@ export function CameraFlash({ shots }: { shots: number }) {
 }
 
 export function PartyPanel() {
-  const { relight, setDone, bakeAnother, keep } = useGame();
+  const { relight, setDone, bakeAnother, notAgain, keep } = useGame();
   const kept = useKept();
+  const { room, me, players } = useGame();
+  const buddy = players.find((p) => p.id !== me.id && p.connected);
+  const voted = room?.again.includes(me.id) ?? false;
+  const asked = buddy && room?.again.includes(buddy.id);
   const size = useRoomy() ? 'md' : 'sm';
   const [shots, setShots] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
@@ -111,8 +114,8 @@ export function PartyPanel() {
         <>
           <h2 className="text-center font-display text-2xl font-semibold">Save this cake before you go?</h2>
           <div className="flex flex-wrap items-center justify-center gap-3">
-            <MacaronButton size="sm" onClick={() => { if (save()) bakeAnother(); else setLeaving(false); }}>Save it first</MacaronButton>
-            <Chip onClick={bakeAnother}>Leave it behind</Chip>
+            <MacaronButton size="sm" onClick={() => { if (save()) bakeAnother(); setLeaving(false); }}>Save it first</MacaronButton>
+            <Chip onClick={() => { setLeaving(false); bakeAnother(); }}>Leave it behind</Chip>
             <Chip onClick={() => setLeaving(false)}>Stay here</Chip>
           </div>
         </>
@@ -126,11 +129,15 @@ export function PartyPanel() {
           <div className="flex flex-wrap justify-center gap-1.5">
             <Chip onClick={relight}>Wish again</Chip>
             <Chip onClick={() => setDone(false)}>Keep decorating</Chip>
-            <Chip onClick={() => (kept ? bakeAnother() : setLeaving(true))}>Bake another</Chip>
+            {voted
+              ? <Chip on onClick={() => notAgain()}>Never mind, stay</Chip>
+              : <Chip onClick={() => (kept ? bakeAnother() : setLeaving(true))}>Bake another</Chip>}
           </div>
         </>
       )}
-      <p role="status" className="text-center text-sm font-bold text-strawberry-deep empty:hidden">{problem}</p>
+      <p role="status" className="text-center text-sm font-bold text-strawberry-deep empty:hidden">
+        {problem ?? (voted && buddy ? `Waiting for ${buddy.name} to say yes to another cake…` : asked ? `${buddy.name} wants to bake another!` : null)}
+      </p>
     </motion.section>
   );
 }

@@ -4,9 +4,11 @@ import { useThree, type ThreeEvent } from '@react-three/fiber';
 import type CameraControls from 'camera-controls';
 import * as THREE from 'three';
 import { anchorFromPoint, openSpot, playerColors, tierBase, type Anchor, type Topping } from '@sweet/shared';
+import { pointAt } from '../net/room';
 import { useGame, useOwner } from '../store/game';
 import { RoundButton } from '../ui/RoundButton';
 import { HeldFlag } from '../flags/FlagHands';
+import { BuddyBag } from './BuddyBag';
 import { labelPosition } from './labelPosition';
 import { placeOn } from './placement';
 import { hitGeometry } from './tierGeometry';
@@ -37,6 +39,7 @@ function Surfaces() {
   const onMove = (e: ThreeEvent<PointerEvent>, tier: number) => {
     e.stopPropagation(); // nothing behind the cake should react
     const s = useGame.getState();
+    if (s.room) pointAt(locate(e, tier));
     if (s.moving) s.moveTo(locate(e, tier));
     else if (s.holding && e.buttons === 0) s.setGhost(openSpot(s.cake, s.flags.map((f) => f.anchor), locate(e, tier)));
     else if (s.tool && (s.toolDrag || e.buttons === 0)) s.setGhost(locate(e, tier));
@@ -82,7 +85,10 @@ function Surfaces() {
         <mesh
           key={i} visible={false} geometry={hitGeometry(shape, i)} position-y={tierBase(i)}
           onPointerMove={(e) => onMove(e, i)} onClick={(e) => onClick(e, i)}
-          onPointerOut={() => { if (useGame.getState().ghost) useGame.getState().setGhost(null); }}
+          onPointerOut={() => {
+            pointAt(null);
+            if (useGame.getState().ghost) useGame.getState().setGhost(null);
+          }}
         />
       ))}
     </group>
@@ -194,6 +200,7 @@ function SelectedTools({ topping }: { topping: Topping }) {
 /** Everything that lets a player touch the cake. Lives inside the cake so it wobbles along. */
 export function CakeHands() {
   const step = useGame((s) => s.step);
+  const sharing = useGame((s) => s.room !== null);
   const toppings = useGame((s) => s.cake.toppings);
   const { hovered, selected, moving, tool, holding } = useGame();
   const controls = useThree((s) => s.controls) as CameraControls | null;
@@ -223,6 +230,7 @@ export function CakeHands() {
   return (
     <>
       <Surfaces />
+      {sharing && <BuddyBag />}
       {step === 'flags' && <HeldFlag />}
       {editing && (
         <>

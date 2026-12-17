@@ -9,3 +9,5 @@ export * from './sampleCake';
 export * from './flagActions';
 export * from './cakeActions';
 export * from './savedCake';
+export * from './protocol';
+export * from './mirror';

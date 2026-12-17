@@ -9,6 +9,8 @@ export function FlagsPanel() {
   const { players, me, flags, focus, holding, done, lookAt, openCard, flagAction, putDown, setDone, setStep } = useGame();
   const full = flags.length >= MAX_FLAGS;
   const waiting = done.includes(me.id);
+  const buddy = players.find((p) => p.id !== me.id);
+  const away = buddy && !buddy.connected;
 
   if (holding) {
     return (
@@ -71,9 +73,13 @@ export function FlagsPanel() {
         <div className="flex gap-3">
           <MacaronButton size="sm" tone="lavender" onClick={() => setStep('toppings')}>Back</MacaronButton>
           <MacaronButton size="sm" tone="mint" onClick={() => setDone(!waiting)}>{waiting ? 'Not yet' : "We're done!"}</MacaronButton>
+          {waiting && away && <MacaronButton size="sm" onClick={() => setDone(true)}>Finish now</MacaronButton>}
         </div>
       </div>
-      {waiting && <p className="text-center text-sm font-bold">Waiting for your baking buddy…</p>}
+      {waiting && buddy && (
+        <p role="status" className="text-center text-sm font-bold">{away ? `${buddy.name} stepped away. Wait, or finish without them.` : `Waiting for ${buddy.name} to say it's done…`}</p>
+      )}
+      {!waiting && buddy && done.includes(buddy.id) && <p role="status" className="text-center text-sm font-bold">{buddy.name} is done. Finish up when you're ready!</p>}
     </motion.section>
   );
 }

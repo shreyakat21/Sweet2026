@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useSound } from '../lib/sound';
-import { STEPS, useGame } from '../store/game';
+import { STEPS, useCanUndo, useGame } from '../store/game';
+import { BuddyBadge } from '../ui/BuddyBadge';
 import { FlagCard } from '../ui/FlagCard';
 import { MacaronButton } from '../ui/MacaronButton';
 import { RoundButton } from '../ui/RoundButton';
@@ -62,7 +63,7 @@ export function Build() {
   const { goTo, undo, card, phase } = useGame();
   const { muted, toggle } = useSound();
   const building = phase === 'build';
-  const canUndo = useGame((s) => s.history.some((h) => h.playerId === s.me.id));
+  const canUndo = useCanUndo();
   useShortcuts();
   return (
     <motion.main
@@ -78,6 +79,7 @@ export function Build() {
             : <RoundButton big label={muted ? 'Turn sound on' : 'Turn sound off'} icon={muted ? 'muted' : 'sound'} onClick={toggle} />}
         </span>
       </header>
+      <div className="absolute top-[4.75rem] left-3 sm:top-[5.5rem] sm:left-5"><BuddyBadge /></div>
       {building && <StepPanel />}
       {phase === 'wish' && <Wish />}
       {phase === 'celebrate' && <><div className="absolute top-[9vh]"><Banner /></div><PartyPanel /></>}

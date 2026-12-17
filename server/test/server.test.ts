@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { io, type Socket } from 'socket.io-client';
+import type { BakeChange, ClientEvents, RoomInfo, Seat, SeatReply, ServerEvents } from '@sweet/shared';
+import { startGame } from '../src/server';
+
+type Client = Socket<ServerEvents, ClientEvents>;
+const http = createServer();
+const game = startGame(http, []);
+const clients: Client[] = [];
+let url = '';
+
+before(async () => {
+  await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
+  url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
+});
+after(async () => {
+  clients.forEach((c) => c.disconnect());
+  await game.stop();
+});
+
+const connect = async (): Promise<Client> => {
+  const client: Client = io(url, { transports: ['websocket'], forceNew: true, reconnection: false });
+  clients.push(client);
+  await new Promise<void>((done) => client.once('connect', done));
+  return client;
+};
+const next = <T,>(client: Client, event: keyof ServerEvents, fits: (value: T) => boolean = () => true): Promise<T> =>
+  new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error(`never heard ${event}`)), 3000);
+    const hear = (value: unknown) => {
+      if (!fits(value as T)) return;
+      clearTimeout(timer);
+      client.off(event, hear as never);
+      done(value as T);
+    };
+    client.on(event, hear as never);
+  });
+const ask = (client: Client, event: 'room:create' | 'room:join' | 'room:resume', q: object): Promise<SeatReply> =>
+  new Promise((done) => client.emit(event as 'room:create', q as { name: string }, done));
+
+async function baking() {
+  const [a, b] = await Promise.all([connect(), connect()]);
+  const seatA = (await ask(a, 'room:create', { name: ' Robin ' })) as Seat;
+  const seatB = (await ask(b, 'room:join', { code: seatA.room.code.toLowerCase(), name: 'Sam' })) as Seat;
+  const started = next<RoomInfo>(b, 'room:state', (r) => r.phase === 'build');
+  a.emit('player:ready', true);
+  b.emit('player:ready', true);
+  await started;
+  return { a, b, seatA, seatB, code: seatA.room.code };
+}
+
+test('wrong codes, missing names, and full rooms get a clear answer', async () => {
+  const { code } = await baking();
+  const c = await connect();
+  assert.deepEqual(await ask(c, 'room:join', { code: 'ZZZZ', name: 'Jo' }), { ok: false, error: 'not-found' });
+  assert.deepEqual(await ask(c, 'room:join', { code, name: 'Jo' }), { ok: false, error: 'full' });
+  assert.deepEqual(await ask(c, 'room:create', { name: '   ' }), { ok: false, error: 'name' });
+  assert.deepEqual(await ask(c, 'room:resume', { code, token: 'guess' }), { ok: false, error: 'gone' });
+});
+
+test('a change reaches both players, credited to whoever made it', async () => {
+  const { a, b, seatA } = await baking();
+  const heard = [next<BakeChange>(a, 'bake:changed'), next<BakeChange>(b, 'bake:changed')];
+  a.emit('flag:add', 1, {
+    type: 'flag:add', flag: { id: 'f1', text: '  Learned   to surf ', color: 'gold' as 'pink', playerId: 'someone-else', anchor: { tier: 0, face: 'top', u: 0.2, v: 0.5 } },
+  });
+  const [mine, theirs] = await Promise.all(heard);
+  assert.deepEqual(mine, theirs);
+  assert.deepEqual(mine!.changes[0]!.after, { id: 'f1', text: 'Learned to surf', color: 'pink', playerId: seatA.you, anchor: { tier: 0, face: 'top', u: 0.2, v: 0.5 } });
+});
+
+test('nonsense and forged messages are refused, and the server keeps going', async () => {
+  const { a, b } = await baking();
+  const refused = next<number>(b, 'bake:refused', (n) => n === 4);
+  const raw = b as unknown as { emit: (event: string, ...args: unknown[]) => void };
+  raw.emit('cake:update', 1, { type: 'plate', plate: 'cardboard' });
+  raw.emit('cake:update', 'two', null);
+  raw.emit('cake:update', 3, { type: 'topping:add', topping: { id: 't', type: 'cherry', anchor: { tier: 0, face: 'top', u: Number.NaN, v: 1 } } });
+  raw.emit('flag:remove', 4, { type: 'flag:add' });
+  raw.emit('room:join', null);
+  raw.emit('phase:advance', { to: 'celebrate' });
+  raw.emit('pointer', { tier: 'x' });
+  await refused;
+  const heard = next<BakeChange>(a, 'bake:changed');
+  b.emit('cake:update', 5, { type: 'plate', plate: 'stand' });
+  assert.equal((await heard).n, 5);
+});
+
+test('a dropped player gets the cake and their seat back, and nothing counts twice', async () => {
+  const { a, b, seatB, code } = await baking();
+  const first = next<BakeChange>(a, 'bake:changed');
+  b.emit('cake:update', 1, { type: 'plate', plate: 'stand' });
+  await first;
+  const gone = next<RoomInfo>(a, 'room:state', (r) => !r.players[1]!.connected);
+  b.disconnect();
+  await gone;
+  a.emit('cake:update', 1, { type: 'shape', shape: 'heart' });
+
+  const again = await connect();
+  const seat = (await ask(again, 'room:resume', { code, token: seatB.token })) as Seat;
+  assert.equal(seat.you, seatB.you);
+  assert.equal(seat.lastN, 1);
+  assert.deepEqual([seat.bake.cake.plate, seat.bake.cake.shape], ['stand', 'heart']);
+  const changes: number[] = [];
+  a.on('bake:changed', (c) => { changes.push(c.n); });
+  const last = next<BakeChange>(a, 'bake:changed', (c) => c.n === 2);
+  again.emit('cake:update', 1, { type: 'plate', plate: 'doily' });
+  again.emit('cake:update', 2, { type: 'plate', plate: 'board' });
+  await last;
+  assert.deepEqual(changes, [2]);
+});
+
+test('opening the same seat in a second tab takes over from the first', async () => {
+  const { b, seatB, code } = await baking();
+  const replaced = next(b, 'room:replaced');
+  const tab = await connect();
+  const seat = await ask(tab, 'room:resume', { code, token: seatB.token });
+  assert.ok(seat.ok);
+  await replaced;
+  assert.ok(seat.room.players.every((p) => p.connected));
+});
+
+test('pointers reach the other player only', async () => {
+  const { a, b, seatA } = await baking();
+  const anchor = { tier: 0, face: 'side' as const, u: 0.5, v: 0.5 };
+  const seen = next<{ by: string; anchor: unknown }>(b, 'pointer');
+  a.on('pointer', () => assert.fail('my own pointer came back'));
+  a.emit('pointer', anchor);
+  assert.deepEqual(await seen, { by: seatA.you, anchor });
+});

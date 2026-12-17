@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
-import { Server } from 'socket.io';
+import { startGame } from './server';
 
 // `npm run dev` pins the port, since a PORT meant for the client may be set. Hosts set PORT.
 const { values } = parseArgs({ options: { port: { type: 'string' } } });
@@ -16,10 +16,6 @@ const http = createServer((req, res) => {
   res.writeHead(404).end();
 });
 
-// Rooms and game events arrive in milestone 6.
-const io = new Server(http, { cors: { origin: CLIENT_ORIGIN } });
-io.on('connection', (socket) => {
-  console.log(`baker connected: ${socket.id}`);
-});
+startGame(http, CLIENT_ORIGIN);
 
 http.listen(PORT, () => console.log(`Sweet 2026 server on http://localhost:${PORT}`));

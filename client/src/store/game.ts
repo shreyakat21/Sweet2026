@@ -1,13 +1,26 @@
 import { create } from 'zustand';
 import {
-  applyCakeAction, applyFlagAction, candleOut, clampAnchor, cleanName, MAX_FLAGS, MAX_NAME, MAX_TOPPINGS, newCake, openSpot, recordEdit, settleFlags, undoLast,
-  type Anchor, type Bake, type Cake, type CakeAction, type CandleStyle, type Edit, type Flag, type FlagAction, type Phase, type Player, type SavedCake, type Tier, type ToppingType,
+  applyAction, candleOut, clampAnchor, cleanName, MAX_FLAGS, MAX_NAME, MAX_TOPPINGS, newCake, openSpot, recordEdit, STEPS, undoLast,
+  type Anchor, type Bake, type BakeChange, type Cake, type CakeAction, type CandleStyle, type Edit, type Flag, type FlagAction, type Phase,
+  type PhaseMove, type Player, type RoomInfo, type SavedCake, type Step, type Tier, type ToppingType,
 } from '@sweet/shared';
 
-export type Screen = 'landing' | 'build' | 'gallery';
+export type Screen = 'landing' | 'lobby' | 'build' | 'gallery';
+export { STEPS, type Step };
 
-export const STEPS = ['plate', 'shape', 'tiers', 'frosting', 'drip', 'toppings', 'flags'] as const;
-export type Step = (typeof STEPS)[number];
+/** How changes reach the server while sharing a kitchen. Null when baking solo. */
+export interface Wire {
+  /** The cake with the change made, or null when it does nothing. */
+  change: (action: CakeAction | FlagAction) => Bake | null;
+  undo: () => void;
+  move: (to: PhaseMove) => void;
+  step: (step: number) => void;
+  candle: (candle: CandleStyle) => void;
+  together: (together: boolean) => void;
+  blow: () => void;
+}
+let wire: Wire | null = null;
+export const setWire = (next: Wire | null): void => { wire = next; };
 
 /** Look of the next topping, fixed ahead of time so the preview matches what lands. */
 interface Draft {
@@ -15,7 +28,7 @@ interface Draft {
   rotation: number;
 }
 
-type Kept = Pick<GameState, 'cake' | 'flags' | 'candle' | 'players'>;
+type Kept = Pick<GameState, 'cake' | 'flags' | 'candle'> & { names: string };
 
 interface GameState {
   screen: Screen;
@@ -59,10 +72,16 @@ interface GameState {
   kept: Kept | null;
   /** Saved cake open in the gallery's viewer. */
   viewing: SavedCake | null;
+  /** The shared kitchen, or null when baking solo. */
+  room: RoomInfo | null;
+  /** How many of my changes the server could take back. */
+  undos: number;
 
   goTo: (screen: Screen) => void;
   startBaking: () => void;
   bakeAnother: () => void;
+  /** Take back a vote for another cake. */
+  notAgain: () => void;
   setStep: (step: Step) => void;
   pickTier: (tier: number | 'all') => void;
   dispatch: (action: CakeAction) => void;
@@ -93,6 +112,13 @@ interface GameState {
   setName: (name: string) => void;
   keep: () => void;
   view: (cake: SavedCake | null) => void;
+
+  // Called by the connection, never by buttons.
+  enterRoom: (you: string, room: RoomInfo, undos: Record<string, number>, first: boolean) => void;
+  hearRoom: (room: RoomInfo) => void;
+  hearChange: (change: BakeChange) => void;
+  showBake: (bake: Bake) => void;
+  leaveRoom: (keepCake: boolean) => void;
 }
 
 const newDraft = (): Draft => ({ seed: Math.floor(Math.random() * 1e6), rotation: Math.random() * Math.PI * 2 });
@@ -102,13 +128,35 @@ const myName = (() => { try { return cleanName(localStorage.getItem(NAME) ?? '')
 const solo: Player = { id: 'solo', name: myName, color: 'pink', ready: true, connected: true };
 const LANDING_MS = 430;
 
+/** Nothing picked up, picked out, or half written. */
+const emptyHands = {
+  tool: null, toolDrag: false, ghost: null, selected: null, hovered: null, moving: null, card: null, holding: null, focus: null,
+} satisfies Partial<GameState>;
+
 const freshBake = () => ({
-  cake: newCake(Math.floor(Math.random() * 1e6)), flags: [], history: [], step: 'plate' as const, reached: 0, tierPick: 'all' as const,
-  tool: null, ghost: null, selected: null, hovered: null, moving: null, card: null, holding: null, focus: null,
-  done: [], phase: 'build' as const, blows: {}, bakeId: crypto.randomUUID(), kept: null,
+  ...emptyHands, cake: newCake(Math.floor(Math.random() * 1e6)), flags: [], history: [], step: 'plate' as const, reached: 0, tierPick: 'all' as const,
+  done: [], phase: 'build' as const, blows: {}, bakeId: crypto.randomUUID() as string, kept: null,
 });
 
-export const useGame = create<GameState>((set, get) => ({
+/** A solo cake set aside while its baker visits a shared kitchen. */
+let aside: Pick<GameState, 'cake' | 'flags' | 'history' | 'step' | 'reached' | 'phase' | 'done' | 'bakeId' | 'kept' | 'candle'> | null = null;
+
+const pickIn = (tierPick: number | 'all', cake: Cake): number | 'all' =>
+  (typeof tierPick === 'number' && tierPick >= cake.tiers.length ? 'all' : tierPick);
+const names = (players: Player[]): string => players.map((p) => p.name).join('&');
+
+export const useGame = create<GameState>((set, get) => {
+  /** Make a change here, and through the server when sharing. False when it does nothing. */
+  const commit = (action: CakeAction | FlagAction): boolean => {
+    const { cake, flags, history, me } = get();
+    const before: Bake = { cake, flags };
+    const after = wire ? wire.change(action) : applyAction(before, action, me.id);
+    if (!after || after === before) return false;
+    set({ cake: after.cake, flags: after.flags, ...(!wire && { history: [...history, recordEdit(me.id, before, after)].slice(-400) }) });
+    return true;
+  };
+
+  return {
   screen: 'landing',
   me: solo,
   players: [solo],
@@ -137,29 +185,31 @@ export const useGame = create<GameState>((set, get) => ({
   bakeId: crypto.randomUUID(),
   kept: null,
   viewing: null,
+  room: null,
+  undos: 0,
 
   goTo: (screen) => set({ screen, viewing: null }),
   startBaking: () => {
     // Coming back from the landing page picks up the cake in progress.
-    set({ ...(!get().history.length && freshBake()), screen: 'build' });
+    set((s) => ({ ...(!s.room && !s.history.length && !s.reached && freshBake()), screen: 'build' }));
   },
-  bakeAnother: () => set({ ...freshBake(), screen: 'build' }),
-  setStep: (step) => set((s) => ({
-    step, reached: Math.max(s.reached, STEPS.indexOf(step)), tool: null, ghost: null, selected: null, hovered: null, moving: null,
-    card: null, holding: null, focus: null, done: [], phase: 'build',
-  })),
+  bakeAnother: () => {
+    if (wire) wire.move('again');
+    else set({ ...freshBake(), screen: 'build' });
+  },
+  notAgain: () => wire?.move('not-again'),
+  setStep: (step) => {
+    const { me, done } = get();
+    const at = STEPS.indexOf(step);
+    if (wire && done.includes(me.id)) wire.move('not-done');
+    wire?.step(at);
+    set((s) => ({ ...emptyHands, step, reached: Math.max(s.reached, at), ...(!wire && { done: [], phase: 'build' as const }) }));
+  },
   pickTier: (tierPick) => set({ tierPick }),
 
   dispatch: (action) => {
-    const { cake, flags, history, me, tierPick } = get();
-    const next = applyCakeAction(cake, action);
-    if (next === cake) return;
-    const after: Bake = { cake: next, flags: settleFlags(next, flags) };
-    set({
-      ...after,
-      history: [...history, recordEdit(me.id, { cake, flags }, after)].slice(-400),
-      tierPick: typeof tierPick === 'number' && tierPick >= next.tiers.length ? 'all' : tierPick,
-    });
+    if (!commit(action)) return;
+    set((s) => ({ tierPick: pickIn(s.tierPick, s.cake) }));
     const falls = action.type === 'tier:add' || action.type === 'topping:add';
     if (falls) setTimeout(get().wobble, LANDING_MS);
     else get().wobble();
@@ -169,12 +219,13 @@ export const useGame = create<GameState>((set, get) => ({
     dispatch({ type: 'tier:set', tiers: tierPick === 'all' ? cake.tiers.map((_, i) => i) : [tierPick], patch });
   },
   undo: () => {
+    if (wire) return wire.undo();
     const { cake, flags, history, me, tierPick, selected, focus } = get();
     const result = undoLast({ cake, flags }, history, me.id);
     const exists = (id: string | null) => [...result.cake.toppings, ...result.flags].some((x) => x.id === id);
     set({
       ...result,
-      tierPick: typeof tierPick === 'number' && tierPick >= result.cake.tiers.length ? 'all' : tierPick,
+      tierPick: pickIn(tierPick, result.cake),
       selected: exists(selected) ? selected : null,
       focus: exists(focus) ? focus : null,
       done: [],
@@ -224,10 +275,8 @@ export const useGame = create<GameState>((set, get) => ({
   wobble: () => set((s) => ({ beat: s.beat + 1 })),
 
   flagAction: (action) => {
-    const { cake, flags, history, me } = get();
-    const next = applyFlagAction(cake, flags, action, me.id);
-    if (next === flags) return;
-    set({ flags: next, done: [], history: [...history, recordEdit(me.id, { cake, flags }, { cake, flags: next })].slice(-400) });
+    if (!commit(action)) return;
+    if (!wire) set({ done: [] });
     if (action.type === 'flag:add') setTimeout(get().wobble, 200);
   },
   openCard: (id = null) => {
@@ -251,36 +300,115 @@ export const useGame = create<GameState>((set, get) => ({
   putDown: () => set({ holding: null, ghost: null }),
   lookAt: (focus) => set({ focus, selected: focus }),
   setDone: (finished) => set((s) => {
+    if (wire) {
+      wire.move(finished ? 'done' : s.phase === 'build' ? 'not-done' : 'back');
+      return emptyHands;
+    }
     const done = finished ? [...new Set([...s.done, s.me.id])] : s.done.filter((id) => id !== s.me.id);
     return {
       done, phase: allDone({ players: s.players, done }) ? 'wish' : 'build', blows: {},
-      selected: null, hovered: null, focus: null, holding: null, ghost: null, card: null,
+      ...emptyHands,
     };
   }),
-  setCandle: (candle) => set({ candle }),
-  setTogether: (together) => set({ together, blows: {} }),
+  setCandle: (candle) => {
+    wire?.candle(candle);
+    set({ candle });
+  },
+  setTogether: (together) => {
+    wire?.together(together);
+    set({ together, blows: {} });
+  },
   blowCandle: () => {
     const { phase, me, players, together } = get();
     if (phase !== 'wish') return;
+    if (wire) return wire.blow();
     const now = Date.now();
     const blows = { ...get().blows, [me.id]: now };
     const here = players.filter((p) => p.connected).map((p) => p.id);
     set({ blows, ...(candleOut(blows, here, together, now) && { phase: 'celebrate' as const }) });
   },
-  relight: () => set({ phase: 'wish', blows: {} }),
+  relight: () => {
+    if (wire) wire.move('relight');
+    else set({ phase: 'wish', blows: {} });
+  },
   setName: (typed) => set((s) => {
     const name = [...typed].slice(0, MAX_NAME).join('');
     try { localStorage.setItem(NAME, cleanName(name)); } catch { /* private window */ }
     const me = { ...s.me, name };
     return { me, players: s.players.map((p) => (p.id === me.id ? me : p)) };
   }),
-  keep: () => set(({ cake, flags, candle, players }) => ({ kept: { cake, flags, candle, players } })),
+  keep: () => set(({ cake, flags, candle, players }) => ({ kept: { cake, flags, candle, names: names(players) } })),
   view: (viewing) => set({ viewing }),
-}));
+
+  enterRoom: (you, room, undos, first) => {
+    const s = get();
+    if (first && !s.room && s.history.length) {
+      const { cake, flags, history, step, reached, phase, done, bakeId, kept, candle } = s;
+      aside = { cake, flags, history, step, reached, phase, done, bakeId, kept, candle };
+    }
+    const seat = room.players.find((p) => p.id === you)!;
+    set({
+      ...(first && { ...freshBake(), step: STEPS[seat.step]!, screen: room.phase === 'lobby' ? 'lobby' as const : 'build' as const }),
+      me: seat, room: null, undos: undos[you] ?? 0,
+    });
+    get().hearRoom(room);
+  },
+  hearRoom: (room) => set((s) => {
+    const me = room.players.find((p) => p.id === s.me.id);
+    if (!me) return {};
+    const phase = room.phase === 'lobby' ? 'build' : room.phase;
+    const started = s.room?.phase === 'lobby' && room.phase !== 'lobby';
+    // Keep the same list while nobody changed, so the cake doesn't redraw for nothing.
+    const players = JSON.stringify(room.players) === JSON.stringify(s.players) ? s.players : room.players;
+    const newCakeNow = s.room && s.room.bakeId !== room.bakeId;
+    return {
+      ...(newCakeNow && { ...emptyHands, step: 'plate' as const, reached: 0, kept: null, undos: 0 }),
+      ...(phase !== s.phase && emptyHands),
+      ...(started && s.screen === 'lobby' && { screen: 'build' as const }),
+      room, players, me: players === s.players ? s.me : me, phase, done: room.done, candle: room.candle, together: room.together,
+      blows: room.blows, bakeId: room.bakeId, reached: Math.max(newCakeNow ? 0 : s.reached, room.reached),
+    };
+  }),
+  hearChange: ({ by, kind, undos }) => {
+    const { me, wobble } = get();
+    set((s) => ({ undos: undos[me.id] ?? 0, tierPick: pickIn(s.tierPick, s.cake) }));
+    // My own changes already wobbled when I made them.
+    if (by === me.id && kind !== 'undo') return;
+    if (kind === 'tier:add' || kind === 'topping:add') setTimeout(wobble, LANDING_MS);
+    else if (kind === 'flag:add') setTimeout(wobble, 200);
+    else if (!kind.startsWith('flag:')) wobble();
+  },
+  showBake: ({ cake, flags }) => set((s) => (s.cake === cake && s.flags === flags ? s : { cake, flags })),
+  leaveRoom: (keepCake) => set((s) => {
+    const room = s.room;
+    const me: Player = { ...solo, name: s.me.name || solo.name };
+    if (!room) return {};
+    if (keepCake && room.phase !== 'lobby') {
+      // The kitchen closed on its own. My flags become my solo self's, and my buddy stays in the credits.
+      const self = { ...me, color: s.me.color };
+      const own = (id: string) => (id === s.me.id ? self.id : id);
+      return {
+        me: self, players: s.players.map((p) => (p.id === s.me.id ? self : { ...p, connected: false })), room: null, undos: 0, history: [],
+        done: s.done.map(own), flags: s.flags.map((f) => ({ ...f, playerId: own(f.playerId) })),
+        cake: { ...s.cake, toppings: s.cake.toppings.map((t) => ({ ...t, addedBy: own(t.addedBy) })) },
+      };
+    }
+    const back = aside;
+    aside = null;
+    const { screen } = s;
+    return { ...freshBake(), ...back, me, players: [me], room: null, undos: 0, together: false, screen: screen === 'build' ? 'landing' as const : screen };
+  }),
+  };
+});
 
 /** True while the saved copy matches what's on the table. */
 export const useKept = (): boolean => useGame(({ kept, cake, flags, candle, players }) =>
-  !!kept && kept.cake === cake && kept.flags === flags && kept.candle === candle && kept.players === players);
+  !!kept && kept.cake === cake && kept.flags === flags && kept.candle === candle && kept.names === names(players));
+
+export const useCanUndo = (): boolean => useGame((s) => (s.room ? s.undos > 0 : s.history.some((h) => h.playerId === s.me.id)));
+
+/** The other player, whether or not they're here right now. */
+export const useBuddy = (): Player | undefined => useGame((s) => s.players.find((p) => p.id !== s.me.id));
 
 /** Who to credit for something on the cake. */
 export function useOwner(id: string | undefined): Player | undefined {

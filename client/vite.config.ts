@@ -6,6 +6,8 @@ import { defineConfig } from 'vite';
 
 const mediapipe = dirname(createRequire(import.meta.url).resolve('@mediapipe/tasks-vision'));
 
+const proxy = { '/socket.io': { target: 'http://localhost:3180', ws: true } };
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // The package doesn't export its wasm files, so point at them directly and serve them ourselves.
@@ -14,8 +16,9 @@ export default defineConfig({
   server: {
     port: 5180,
     strictPort: true,
-    proxy: { '/socket.io': { target: 'http://localhost:3180', ws: true } },
+    proxy,
   },
+  preview: { proxy },
   worker: { format: 'es' },
   build: { chunkSizeWarningLimit: 1600 },
 });
