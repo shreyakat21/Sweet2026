@@ -32,12 +32,19 @@ Open http://localhost:5180. The game server runs alongside it on port 3180 (chec
 
 The bakery behind the cake is a small 3D room, drawn once at startup through a lens blur and reused as the background. The game lowers its own visual quality if the frame rate drops.
 
+## Blowing out the candle
+
+- The camera and microphone only work on `https://` or `localhost`. Browsers block them everywhere else.
+- Video and sound are read on your device and never sent or stored. The face model (`client/public/models`) and its code are served by the game itself.
+- Is it too easy or too hard to blow out? Change the thresholds in `shared/src/blowConfig.ts`.
+- `@mediapipe/tasks-vision` is pinned to 0.10.17 on purpose. Version 1.4.0 sends usage metrics to Google.
+
 ## Milestones
 
 - [x] 1. Scene, stands, camera, landing page
 - [x] 2. Solo cake builder
 - [x] 3. Accomplishment flags
-- [ ] 4. Candle, blow detection, fireworks
+- [x] 4. Candle, blow detection, fireworks
 - [ ] 5. Save, gallery, PNG export
 - [ ] 6. Multiplayer
 - [ ] 7. Sounds, polish, deploy guide

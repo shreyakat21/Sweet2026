@@ -1,18 +1,22 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { allDone, STEPS, useGame } from '../store/game';
+import { useSound } from '../lib/sound';
+import { STEPS, useGame } from '../store/game';
 import { FlagCard } from '../ui/FlagCard';
 import { MacaronButton } from '../ui/MacaronButton';
 import { RoundButton } from '../ui/RoundButton';
 import { StepBar } from '../ui/StepBar';
 import { stepPanels } from './BuildSteps';
 import { FlagsPanel } from './FlagsPanel';
+import { Banner, PartyButtons } from './Party';
+import { Wish } from './Wish';
 
 function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       const s = useGame.getState();
+      if (s.phase !== 'build') return;
       const topping = s.cake.toppings.find((t) => t.id === s.selected);
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -54,21 +58,10 @@ function StepPanel() {
   );
 }
 
-/** Shown once everyone agrees the cake is finished. The candle follows in milestone 4. */
-function Finished() {
-  const count = useGame((s) => s.flags.length);
-  const setDone = useGame((s) => s.setDone);
-  return (
-    <motion.section className="glass pointer-events-auto flex flex-col items-center gap-3 rounded-[30px] px-8 py-5" initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
-      <h2 className="font-display text-2xl font-semibold">{count === 1 ? 'One thing to celebrate' : count ? `${count} things to celebrate` : 'What a cake'}</h2>
-      <MacaronButton size="md" tone="lavender" onClick={() => setDone(false)}>Keep decorating</MacaronButton>
-    </motion.section>
-  );
-}
-
 export function Build() {
-  const { goTo, undo, card } = useGame();
-  const finished = useGame(allDone);
+  const { goTo, undo, card, phase } = useGame();
+  const { muted, toggle } = useSound();
+  const building = phase === 'build';
   const canUndo = useGame((s) => s.history.some((h) => h.playerId === s.me.id));
   useShortcuts();
   return (
@@ -78,10 +71,16 @@ export function Build() {
     >
       <header className="flex w-full items-center justify-between gap-2">
         <span className="pointer-events-auto"><RoundButton big label="Home" icon="home" onClick={() => goTo('landing')} /></span>
-        {!finished && <StepBar />}
-        <span className="pointer-events-auto"><RoundButton big label="Undo my last change" icon="undo" onClick={undo} disabled={!canUndo} /></span>
+        {building && <StepBar />}
+        <span className="pointer-events-auto">
+          {building
+            ? <RoundButton big label="Undo my last change" icon="undo" onClick={undo} disabled={!canUndo} />
+            : <RoundButton big label={muted ? 'Turn sound on' : 'Turn sound off'} icon={muted ? 'muted' : 'sound'} onClick={toggle} />}
+        </span>
       </header>
-      {finished ? <Finished /> : <StepPanel />}
+      {building && <StepPanel />}
+      {phase === 'wish' && <Wish />}
+      {phase === 'celebrate' && <><div className="absolute top-[9vh]"><Banner /></div><PartyButtons /></>}
       <AnimatePresence>{card && <FlagCard key={card.id ?? 'new'} id={card.id} />}</AnimatePresence>
     </motion.main>
   );

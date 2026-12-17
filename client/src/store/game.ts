@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import {
-  applyCakeAction, applyFlagAction, clampAnchor, MAX_FLAGS, MAX_TOPPINGS, newCake, openSpot, recordEdit, settleFlags, undoLast,
-  type Anchor, type Bake, type Cake, type CakeAction, type Edit, type Flag, type FlagAction, type Player, type Tier, type ToppingType,
+  applyCakeAction, applyFlagAction, candleOut, clampAnchor, MAX_FLAGS, MAX_TOPPINGS, newCake, openSpot, recordEdit, settleFlags, undoLast,
+  type Anchor, type Bake, type Cake, type CakeAction, type Edit, type Flag, type FlagAction, type Phase, type Player, type Tier, type ToppingType,
 } from '@sweet/shared';
+import type { CandleStyle } from '../wish/stage';
 
 export type Screen = 'landing' | 'build' | 'gallery';
 
@@ -44,6 +45,13 @@ interface GameState {
   focus: string | null;
   /** Players who have said the cake is finished. */
   done: string[];
+  /** Baking, then the candle, then the party once it's out. */
+  phase: Extract<Phase, 'build' | 'wish' | 'celebrate'>;
+  candle: CandleStyle;
+  /** Both players have to blow within a couple of seconds of each other. */
+  together: boolean;
+  /** When each player last blew, by player id. */
+  blows: Record<string, number>;
 
   goTo: (screen: Screen) => void;
   startBaking: () => void;
@@ -70,6 +78,10 @@ interface GameState {
   putDown: () => void;
   lookAt: (id: string | null) => void;
   setDone: (done: boolean) => void;
+  setCandle: (candle: CandleStyle) => void;
+  setTogether: (together: boolean) => void;
+  blowCandle: () => void;
+  relight: () => void;
 }
 
 const newDraft = (): Draft => ({ seed: Math.floor(Math.random() * 1e6), rotation: Math.random() * Math.PI * 2 });
@@ -98,6 +110,10 @@ export const useGame = create<GameState>((set, get) => ({
   holding: null,
   focus: null,
   done: [],
+  phase: 'build',
+  candle: 'numbers',
+  together: false,
+  blows: {},
 
   goTo: (screen) => set({ screen }),
   startBaking: () => {
@@ -107,7 +123,7 @@ export const useGame = create<GameState>((set, get) => ({
   },
   setStep: (step) => set((s) => ({
     step, reached: Math.max(s.reached, STEPS.indexOf(step)), tool: null, ghost: null, selected: null, hovered: null, moving: null,
-    card: null, holding: null, focus: null, done: [],
+    card: null, holding: null, focus: null, done: [], phase: 'build',
   })),
   pickTier: (tierPick) => set({ tierPick }),
 
@@ -139,6 +155,7 @@ export const useGame = create<GameState>((set, get) => ({
       selected: exists(selected) ? selected : null,
       focus: exists(focus) ? focus : null,
       done: [],
+      phase: 'build',
       hovered: null,
     });
     if (result.cake !== cake) get().wobble();
@@ -210,10 +227,24 @@ export const useGame = create<GameState>((set, get) => ({
   },
   putDown: () => set({ holding: null, ghost: null }),
   lookAt: (focus) => set({ focus, selected: focus }),
-  setDone: (finished) => set((s) => ({
-    done: finished ? [...new Set([...s.done, s.me.id])] : s.done.filter((id) => id !== s.me.id),
-    selected: null, hovered: null, focus: null, holding: null, ghost: null, card: null,
-  })),
+  setDone: (finished) => set((s) => {
+    const done = finished ? [...new Set([...s.done, s.me.id])] : s.done.filter((id) => id !== s.me.id);
+    return {
+      done, phase: allDone({ players: s.players, done }) ? 'wish' : 'build', blows: {},
+      selected: null, hovered: null, focus: null, holding: null, ghost: null, card: null,
+    };
+  }),
+  setCandle: (candle) => set({ candle }),
+  setTogether: (together) => set({ together, blows: {} }),
+  blowCandle: () => {
+    const { phase, me, players, together } = get();
+    if (phase !== 'wish') return;
+    const now = Date.now();
+    const blows = { ...get().blows, [me.id]: now };
+    const here = players.filter((p) => p.connected).map((p) => p.id);
+    set({ blows, ...(candleOut(blows, here, together, now) && { phase: 'celebrate' as const }) });
+  },
+  relight: () => set({ phase: 'wish', blows: {} }),
 }));
 
 /** Who to credit for something on the cake. */

@@ -6,11 +6,13 @@ export interface Quality {
   shadowSize: number;
   sparkles: number;
   samples: number;
+  /** Sparks per firework. */
+  fireworks: number;
 }
 
-const high: Quality = { dpr: [1, 2], ambientOcclusion: true, shadowSize: 2048, sparkles: 70, samples: 4 };
-const medium: Quality = { dpr: [1, 1.25], ambientOcclusion: false, shadowSize: 2048, sparkles: 50, samples: 4 };
-const low: Quality = { dpr: [1, 1.5], ambientOcclusion: false, shadowSize: 1024, sparkles: 28, samples: 4 };
+const high: Quality = { dpr: [1, 2], ambientOcclusion: true, shadowSize: 2048, sparkles: 70, samples: 4, fireworks: 170 };
+const medium: Quality = { dpr: [1, 1.25], ambientOcclusion: false, shadowSize: 2048, sparkles: 50, samples: 4, fireworks: 140 };
+const low: Quality = { dpr: [1, 1.5], ambientOcclusion: false, shadowSize: 1024, sparkles: 28, samples: 4, fireworks: 90 };
 const lowest: Quality = { ...low, dpr: [1, 1] };
 
 const query = window.matchMedia('(pointer: coarse), (max-width: 720px)');

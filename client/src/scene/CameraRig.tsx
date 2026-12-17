@@ -12,6 +12,10 @@ export interface CameraView {
   spin?: boolean;
   /** Angle down from straight overhead, in radians. */
   polar?: number;
+  /** Which side of the cake to face when not spinning, in radians. */
+  azimuth?: number;
+  /** Roughly how many seconds a move takes to settle. */
+  ease?: number;
   /** Moves in on one spot, seen from the given angle around the cake. Null keeps the current angle. */
   focus?: { x: number; y: number; z: number; azimuth: number | null } | null;
 }
@@ -20,7 +24,7 @@ export const FOV = 30;
 const { ACTION } = CameraControlsImpl;
 
 /** Orbit around the cake within limits, gliding to a new view when it changes. */
-export function CameraRig({ height, distance, shift = [0, 0], spin = false, polar = 1.36, focus = null }: CameraView) {
+export function CameraRig({ height, distance, shift = [0, 0], spin = false, polar = 1.36, azimuth = 0, ease = 0.45, focus = null }: CameraView) {
   const controls = useRef<CameraControls>(null);
   const held = useRef(false);
   const started = useRef(false);
@@ -54,13 +58,14 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
     void c.dollyTo(reach, animate);
     void c.rotatePolarTo(polar, animate);
     if (!spin && !focused.current) {
-      // Come around to the front by the shorter way.
+      // Come around by the shorter way.
       c.normalizeRotations();
-      void c.rotateAzimuthTo(0, animate);
+      const turn = azimuth - c.azimuthAngle;
+      void c.rotateAzimuthTo(c.azimuthAngle + Math.atan2(Math.sin(turn), Math.cos(turn)), animate);
     }
     focused.current = false;
     void c.setFocalOffset(-sx * viewHeight * aspect, sy * viewHeight, 0, animate);
-  }, [height, reach, sx, sy, aspect, polar, spin, key]);
+  }, [height, reach, sx, sy, aspect, polar, azimuth, spin, key]);
 
   useFrame((_, delta) => {
     const c = controls.current;
@@ -69,7 +74,7 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
 
   return (
     <CameraControls
-      ref={controls} makeDefault smoothTime={0.45}
+      ref={controls} makeDefault smoothTime={ease}
       minPolarAngle={0.65} maxPolarAngle={1.5}
       // Rotate and zoom only; panning stays off so the cake can't be lost.
       mouseButtons={{ left: ACTION.ROTATE, middle: ACTION.NONE, right: ACTION.NONE, wheel: ACTION.DOLLY }}

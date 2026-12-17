@@ -10,7 +10,10 @@ import { placeOn } from '../cake/placement';
 import { stickAxis, stickLength } from '../flags/Flag';
 import { FlagGrab } from '../flags/FlagHands';
 import { reduceQuality, useQuality } from '../lib/quality';
-import { allDone, STEPS, useGame } from '../store/game';
+import { STEPS, useGame } from '../store/game';
+import { Candle } from '../wish/Candle';
+import { Fireworks } from '../wish/Fireworks';
+import { candleBase, clearestView, makeRoom, candleScale } from '../wish/stage';
 import { BakeryBackdrop } from './BakeryBackdrop';
 import { CameraRig, FOV, type CameraView } from './CameraRig';
 import { Effects } from './Effects';
@@ -32,13 +35,22 @@ function useFlagFocus(): CameraView['focus'] {
   }, [cake, flag]);
 }
 
+/** Side of the cake that shows the candle best. */
+function useCandleAngle(): number {
+  const cake = useGame((s) => s.cake);
+  const flags = useGame((s) => s.flags);
+  const candle = useGame((s) => s.candle);
+  return useMemo(() => clearestView(cake, flags, candle), [cake, flags, candle]);
+}
+
 /** Frames the cake for each screen, for wide and tall windows. */
 function useView(wide: boolean): CameraView {
   const screen = useGame((s) => s.screen);
   const plate = useGame((s) => s.cake.plate);
   const tiers = useGame((s) => (s.reached > 0 ? s.cake.tiers.length : 0));
   const step = useGame((s) => s.step);
-  const finished = useGame(allDone);
+  const phase = useGame((s) => s.phase);
+  const azimuth = useCandleAngle();
   const focus = useFlagFocus();
   if (screen === 'landing') {
     return wide
@@ -46,10 +58,12 @@ function useView(wide: boolean): CameraView {
       : { height: 1.75, distance: 9.1, shift: [0, -0.04], spin: true };
   }
   if (screen === 'gallery') return { height: 1.75, distance: wide ? 11 : 10, spin: true };
+  const rim = PLATE_TOP[plate] + tiers * TIER_HEIGHT;
+  if (phase === 'wish') return { height: rim + 0.4, distance: wide ? 8 : 7.6, shift: [0, wide ? 0.15 : 0.17], polar: 1.3, azimuth, ease: 0.8 };
+  if (phase === 'celebrate') return { height: rim / 2 + 1.55, distance: wide ? Math.max(12.5, rim * 3.6) : Math.max(9, rim * 2.7), polar: 1.45, spin: true, ease: 1.1 };
   if (step === 'flags') {
     const top = PLATE_TOP[plate] + tiers * TIER_HEIGHT + 1.2;
     const distance = Math.max(wide ? 9.4 : 8.4, top * 2.7);
-    if (finished) return { height: top / 2, distance, shift: [0, 0.06], spin: true };
     return { height: top / 2, distance, shift: wide ? [-0.13, 0] : [0, 0.15], polar: 1.26, focus };
   }
   // Fit the cake into the space above the builder panel.
@@ -59,19 +73,21 @@ function useView(wide: boolean): CameraView {
 
 /** The cake being built, with everything needed to decorate it. */
 function WorkingCake() {
-  const { cake, flags, step, beat, moving, hovered, selected, reached } = useGame();
-  const finished = useGame(allDone);
-  const standing = useMemo(
-    () => (moving ? flags.map((f) => (f.id === moving.id ? { ...f, anchor: moving.anchor } : f)) : flags),
-    [flags, moving],
-  );
+  const { cake, flags, step, beat, moving, hovered, selected, reached, phase, candle } = useGame();
+  const angle = useCandleAngle();
+  const building = phase === 'build';
+  const standing = useMemo(() => {
+    if (!building) return makeRoom(cake, flags, candle, angle);
+    return moving ? flags.map((f) => (f.id === moving.id ? { ...f, anchor: moving.anchor } : f)) : flags;
+  }, [cake, flags, moving, building, candle, angle]);
   // Before frosting, show bare layers so the sponge choices are visible.
   const bare = STEPS.indexOf(step) < STEPS.indexOf('frosting');
   const shown = useMemo(() => ({
     ...cake,
     tiers: bare ? cake.tiers.map((t) => ({ ...t, frosting: 'naked' as const, drip: 'none' as const })) : cake.tiers,
-    toppings: moving ? cake.toppings.map((t) => (t.id === moving.id ? { ...t, anchor: moving.anchor } : t)) : cake.toppings,
-  }), [cake, bare, moving]);
+    toppings: !building ? makeRoom(cake, cake.toppings, candle, angle)
+      : moving ? cake.toppings.map((t) => (t.id === moving.id ? { ...t, anchor: moving.anchor } : t)) : cake.toppings,
+  }), [cake, bare, moving, building, candle, angle]);
   const players = useGame((s) => s.players);
   const outlines = useMemo(() => {
     const out: Record<string, string> = {};
@@ -85,9 +101,13 @@ function WorkingCake() {
   return (
     <CakeModel
       cake={shown} flags={standing} beat={beat} outlines={outlines} lively={[hovered, selected]}
-      onFlag={step === 'flags' && !finished ? (f) => <FlagGrab flag={f} /> : undefined}
+      onFlag={step === 'flags' && building ? (f) => <FlagGrab flag={f} /> : undefined}
     >
-      {!finished && <CakeHands />}
+      {building ? <CakeHands /> : (
+        <group position-y={candleBase(cake)} rotation-y={angle}>
+          <Candle key={candle} style={candle} lit={phase === 'wish'} scale={candleScale(cake, candle)} />
+        </group>
+      )}
     </CakeModel>
   );
 }
@@ -98,6 +118,9 @@ function World() {
   const quality = useQuality();
   const wide = useThree((s) => s.size.width > s.size.height);
   const building = screen === 'build';
+  const phase = useGame((s) => s.phase);
+  const players = useGame((s) => s.players);
+  const tints = useMemo(() => players.map((p) => p.color), [players]);
   const plate = building ? picked : sampleCake.plate;
 
   return (
@@ -114,6 +137,7 @@ function World() {
         {building ? <WorkingCake /> : <CakeModel key="sample" cake={sampleCake} flags={sampleFlags} />}
       </group>
       <Sparkles count={quality.sparkles} size={5} speed={0.35} scale={[6.5, 4.5, 6.5]} position-y={2.6} color={colors.butter} opacity={0.85} raycast={() => null} />
+      {building && phase === 'celebrate' && <Fireworks tints={tints} sparks={quality.fireworks} />}
       <Effects quality={quality} />
     </>
   );

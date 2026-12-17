@@ -6,6 +6,8 @@ const paths = {
   bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   home: 'M4 11 12 4l8 7M6 10v10h12V10M10 20v-5h4v5',
   undo: 'M9 5 4 10l5 5M4 10h10a5.5 5.5 0 0 1 0 11h-3',
+  sound: 'M4 10v4h3l5 4V6L7 10zM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10',
+  muted: 'M4 10v4h3l5 4V6L7 10zM16 10l5 5M21 10l-5 5',
   pen: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
 } as const;
 

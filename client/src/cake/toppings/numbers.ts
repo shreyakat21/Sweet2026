@@ -18,24 +18,29 @@ const strokes: Record<string, { lines: Stroke[]; closed?: boolean }> = {
   ]] },
 };
 
-const geometry = (() => {
+export const DIGITS = [...'2026'];
+export const digitX = (i: number): number => (i - 1.5) * 0.275;
+
+/** The "2026" strokes in one color per digit, standing on y = 0. */
+export function pipedDigits(tints: string[], thick = THICK): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = [];
-  const color = '#5a2f20';
-  [...'2026'].forEach((digit, i) => {
-    const x = (i - 1.5) * 0.275;
+  DIGITS.forEach((digit, i) => {
+    const color = tints[i % tints.length]!;
     const { lines, closed = false } = strokes[digit]!;
     for (const line of lines) {
-      const points = line.map(([px, py]) => new THREE.Vector3(px + x, py, 0));
+      const points = line.map(([px, py]) => new THREE.Vector3(px + digitX(i), py, 0));
       const curve = new THREE.CatmullRomCurve3(points, closed);
-      parts.push(part(new THREE.TubeGeometry(curve, 48, THICK, 12, closed), color));
+      parts.push(part(new THREE.TubeGeometry(curve, 48, thick, 12, closed), color));
       if (closed) continue;
       for (const end of [points[0]!, points[points.length - 1]!]) {
-        parts.push(part(new THREE.SphereGeometry(THICK, 12, 10), color, { position: [end.x, end.y, end.z] }));
+        parts.push(part(new THREE.SphereGeometry(thick, 12, 10), color, { position: [end.x, end.y, end.z] }));
       }
     }
   });
-  return merge(parts).translate(0, -0.15, 0);
-})();
+  return parts;
+}
+
+const geometry = merge(pipedDigits(['#5a2f20'])).translate(0, -0.15, 0);
 
 export const numbers: ToppingDef = {
   label: '2026', looks: [geometry], material: 'glossy', grab: { y: 0.2, r: 0.34 },
