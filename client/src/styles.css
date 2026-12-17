@@ -1,0 +1,43 @@
+@import '@fontsource-variable/fredoka';
+@import '@fontsource-variable/nunito';
+@import 'tailwindcss';
+
+/* Values come from shared/src/tokens.ts, set on :root in main.tsx. */
+@theme inline {
+  --color-strawberry: var(--strawberry);
+  --color-strawberry-deep: var(--strawberryDeep);
+  --color-blush: var(--blush);
+  --color-buttercream: var(--buttercream);
+  --color-cream: var(--cream);
+  --color-butter: var(--butter);
+  --color-mint: var(--mint);
+  --color-mint-deep: var(--mintDeep);
+  --color-lavender: var(--lavender);
+  --color-cocoa: var(--cocoa);
+  --color-cocoa-soft: var(--cocoaSoft);
+  --font-display: 'Fredoka Variable', 'Trebuchet MS', sans-serif;
+  --font-sans: 'Nunito Variable', 'Trebuchet MS', sans-serif;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--blush);
+    color: var(--cocoa);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--cocoa); outline-offset: 4px; }
+}
+
+@layer components {
+  .glass {
+    background: color-mix(in srgb, var(--cream) 78%, transparent);
+    backdrop-filter: blur(14px) saturate(1.2);
+    border: 2px solid color-mix(in srgb, white 80%, transparent);
+    box-shadow: 0 14px 36px -12px rgb(92 58 46 / 0.35);
+  }
+}
