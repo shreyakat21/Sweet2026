@@ -3,6 +3,7 @@ import { Environment, Lightformer } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { PLATE_TOP } from '../cake/CakeStand';
+import { pose } from '../lib/pose';
 import { tick } from '../lib/tick';
 import { useGame } from '../store/game';
 import { breathLevel } from '../wish/breath';
@@ -67,6 +68,22 @@ export function Lighting({ shadowSize }: { shadowSize: number }) {
     g.position.set(x * out, PLATE_TOP[cake.plate] + candleBase(cake) + (flameHeight(candle) + 0.35) * scale, z * out);
   });
 
+  // Photos are taken in daylight. The next frame sets the mood again.
+  const daylight = pose(() => {
+    for (const l of lamps.current) {
+      if (!l) continue;
+      l.intensity = l.userData.full;
+      l.color.set(l.userData.day);
+    }
+    const scene = veil.current?.parent;
+    if (veil.current) veil.current.visible = false;
+    if (glow.current) glow.current.intensity = 0;
+    if (scene instanceof THREE.Scene) {
+      scene.environmentIntensity = REFLECTIONS;
+      scene.backgroundIntensity = 1;
+    }
+  });
+
   const lamp = (i: number, full: number, day: string) => ({
     ref: (light: THREE.Light | null) => { lamps.current[i] = light; },
     intensity: full,
@@ -83,7 +100,7 @@ export function Lighting({ shadowSize }: { shadowSize: number }) {
       />
       <directionalLight {...lamp(2, 0.5, '#ffe6e0')} position={[-6, 3.5, 3]} />
       <directionalLight {...lamp(3, 1.2, '#dccfff')} position={[-3, 5, -7]} />
-      <mesh ref={veil} visible={false} renderOrder={-10} raycast={() => null}>
+      <mesh ref={veil} userData={daylight} visible={false} renderOrder={-10} raycast={() => null}>
         <sphereGeometry args={[30, 24, 16]} />
         <meshBasicMaterial color="#2a1c52" side={THREE.BackSide} transparent depthWrite={false} toneMapped={false} />
       </mesh>

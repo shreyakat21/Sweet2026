@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import type { CandleStyle } from '@sweet/shared';
+import { useRoomy } from '../lib/roomy';
 import { sound } from '../lib/sound';
 import { useGame } from '../store/game';
 import { BakeryFrame } from '../ui/BakeryFrame';
 import { BlowMeter } from '../ui/BlowMeter';
+import { Chip } from '../ui/Chip';
 import { MacaronButton } from '../ui/MacaronButton';
 import { useBlow, type CameraState } from '../wish/useBlow';
-import type { CandleStyle } from '../wish/stage';
 
 const messages: Record<CameraState, string> = {
   off: 'Think of something sweet for next year.',
@@ -21,17 +23,6 @@ const messages: Record<CameraState, string> = {
 };
 const working: CameraState[] = ['asking', 'loading', 'searching', 'ready'];
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <motion.button
-      type="button" aria-pressed={on} onClick={onClick} whileTap={{ scaleY: 0.86, scaleX: 1.05 }}
-      className={`rounded-full px-3.5 py-1.5 text-sm font-bold transition-colors ${on ? 'bg-strawberry text-cocoa' : 'bg-white/70 text-cocoa hover:bg-white'}`}
-    >
-      {children}
-    </motion.button>
-  );
-}
-
 const candles: [CandleStyle, string][] = [['numbers', '2026 candle'], ['striped', 'Striped candle']];
 
 export function Wish() {
@@ -41,7 +32,7 @@ export function Wish() {
   const [micOn, setMicOn] = useState(false);
   const { camera, mic, tap } = useBlow(video, cameraAttempt, micOn);
   const watching = cameraAttempt > 0 && working.includes(camera);
-  const wide = window.matchMedia('(min-width: 640px)').matches;
+  const wide = useRoomy();
   const buddy = players.find((p) => p.id !== me.id && p.connected);
 
   useEffect(() => {
@@ -95,8 +86,8 @@ export function Wish() {
           {candles.map(([style, label]) => (!watching || wide) && <Chip key={style} on={candle === style} onClick={() => setCandle(style)}>{label}</Chip>)}
           <Chip on={micOn} onClick={() => setMicOn(!micOn)}>Use microphone</Chip>
           {buddy && <Chip on={together} onClick={() => setTogether(!together)}>Blow together</Chip>}
-          {watching && <Chip on={false} onClick={() => setCameraAttempt(0)}>Turn off camera</Chip>}
-          <Chip on={false} onClick={() => setDone(false)}>Keep decorating</Chip>
+          {watching && <Chip onClick={() => setCameraAttempt(0)}>Turn off camera</Chip>}
+          <Chip onClick={() => setDone(false)}>Keep decorating</Chip>
         </div>
         {(watching || camera === 'off') && <p className="text-xs text-cocoa-soft">Your video and sound never leave this device.</p>}
       </div>

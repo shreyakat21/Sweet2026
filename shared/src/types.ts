@@ -8,6 +8,7 @@ export const DRIPS = ['none', 'chocolate', 'caramel', 'strawberry'] as const;
 export const TOPPINGS = [
   'strawberry', 'cherry', 'macaron', 'donut', 'chocolate', 'flower', 'star', 'sprinkles', 'numbers',
 ] as const;
+export const CANDLES = ['numbers', 'striped'] as const;
 export const PHASES = ['lobby', 'build', 'flags', 'wish', 'celebrate'] as const;
 
 export type Plate = (typeof PLATES)[number];
@@ -16,6 +17,7 @@ export type Flavor = (typeof FLAVORS)[number];
 export type FrostingStyle = (typeof FROSTINGS)[number];
 export type DripType = (typeof DRIPS)[number];
 export type ToppingType = (typeof TOPPINGS)[number];
+export type CandleStyle = (typeof CANDLES)[number];
 export type Phase = (typeof PHASES)[number];
 
 export interface Player {

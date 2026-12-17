@@ -1,8 +1,13 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { colors } from '@sweet/shared';
+import { colors, MAX_NAME } from '@sweet/shared';
+import { downloadCard, longDate } from '../lib/bakeryCard';
+import { finishedCake, thumbnail } from '../lib/finished';
+import { useRoomy } from '../lib/roomy';
+import { storeCake } from '../lib/savedCakes';
 import { sound } from '../lib/sound';
-import { useGame } from '../store/game';
+import { useGame, useKept } from '../store/game';
+import { Chip } from '../ui/Chip';
 import { MacaronButton } from '../ui/MacaronButton';
 import { HUSH } from '../wish/mood';
 
@@ -24,17 +29,108 @@ export function Banner() {
   );
 }
 
-export function PartyButtons() {
-  const { relight, setDone } = useGame();
+/** "Baked by" line, with a blank to sign your own name on. */
+function Signature() {
+  const { players, me, setName } = useGame();
+  const others = players.filter((p) => p.id !== me.id && p.name);
+  return (
+    <div className="text-center">
+      <p className="flex flex-wrap items-baseline justify-center gap-x-2 font-display text-xl font-semibold sm:text-2xl">
+        <label htmlFor="signature">Baked by</label>
+        <input
+          id="signature" value={me.name} maxLength={MAX_NAME} placeholder="your name" autoComplete="off" spellCheck={false}
+          onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          style={{ width: `${Math.max(me.name.length, 9) * 0.62 + 1}em` }}
+          className="rounded-xl border-2 border-dashed border-strawberry bg-white/70 px-2 text-center text-strawberry-deep outline-none placeholder:text-cocoa-soft/60 focus:border-solid focus:bg-white"
+        />
+        {others.map((p) => <span key={p.id}>&amp; {p.name}</span>)}
+      </p>
+      <p className="mt-0.5 text-sm font-bold text-cocoa-soft">{longDate(Date.now())}</p>
+    </div>
+  );
+}
+
+/** White blink of a camera flash. */
+export function CameraFlash({ shots }: { shots: number }) {
+  if (!shots) return null;
+  return (
+    <motion.div
+      key={shots} aria-hidden className="pointer-events-none fixed inset-0 z-50 bg-white"
+      initial={{ opacity: 0.85 }} animate={{ opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }}
+    />
+  );
+}
+
+export function PartyPanel() {
+  const { relight, setDone, bakeAnother, keep } = useGame();
+  const kept = useKept();
+  const size = useRoomy() ? 'md' : 'sm';
+  const [shots, setShots] = useState(0);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     sound.blow();
     const timer = setTimeout(() => sound.celebrate(), (HUSH + 0.4) * 1000);
     return () => clearTimeout(timer);
   }, []);
+
+  const save = (): boolean => {
+    const cake = finishedCake();
+    let trouble: string | null;
+    try {
+      trouble = storeCake({ ...cake, thumbnail: thumbnail(cake) });
+    } catch (e) {
+      console.warn('Saving failed', e);
+      trouble = "That cake wouldn't save. Try once more.";
+    }
+    setProblem(trouble);
+    if (trouble) return false;
+    keep();
+    setShots((n) => n + 1);
+    return true;
+  };
+  const download = async () => {
+    setProblem(null);
+    try {
+      await downloadCard(finishedCake());
+      setShots((n) => n + 1);
+    } catch (e) {
+      console.warn('The picture failed', e);
+      setProblem("The picture didn't turn out. Try once more.");
+    }
+  };
+
   return (
-    <motion.div className="pointer-events-auto flex items-end gap-4 pb-2" initial={{ y: 60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: HUSH + 1.8 }}>
-      <MacaronButton size="md" onClick={relight}>Wish again</MacaronButton>
-      <MacaronButton size="sm" tone="lavender" onClick={() => setDone(false)}>Keep decorating</MacaronButton>
-    </motion.div>
+    <motion.section
+      aria-label="Your finished cake"
+      className="glass pointer-events-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-[30px] p-4"
+      initial={{ y: 120, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: HUSH + 1.8, type: 'spring', stiffness: 200, damping: 22 }}
+    >
+      <CameraFlash shots={shots} />
+      {leaving ? (
+        <>
+          <h2 className="text-center font-display text-2xl font-semibold">Save this cake before you go?</h2>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <MacaronButton size="sm" onClick={() => { if (save()) bakeAnother(); else setLeaving(false); }}>Save it first</MacaronButton>
+            <Chip onClick={bakeAnother}>Leave it behind</Chip>
+            <Chip onClick={() => setLeaving(false)}>Stay here</Chip>
+          </div>
+        </>
+      ) : (
+        <>
+          <Signature />
+          <div className="flex flex-wrap items-end justify-center gap-3 sm:gap-4">
+            <MacaronButton size={size} disabled={kept} onClick={save}>{kept ? 'Saved ♥' : 'Save cake'}</MacaronButton>
+            <MacaronButton size={size} tone="mint" onClick={() => void download()}>Get picture</MacaronButton>
+          </div>
+          <div className="flex flex-wrap justify-center gap-1.5">
+            <Chip onClick={relight}>Wish again</Chip>
+            <Chip onClick={() => setDone(false)}>Keep decorating</Chip>
+            <Chip onClick={() => (kept ? bakeAnother() : setLeaving(true))}>Bake another</Chip>
+          </div>
+        </>
+      )}
+      <p role="status" className="text-center text-sm font-bold text-strawberry-deep empty:hidden">{problem}</p>
+    </motion.section>
   );
 }

@@ -1,7 +1,8 @@
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ContactShadows, PerformanceMonitor, Sparkles } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
-import { colors, playerColors, sampleCake, sampleFlags, TIER_HEIGHT } from '@sweet/shared';
+import type { Group } from 'three';
+import { colors, playerColors, sampleCake, sampleFlags, TIER_HEIGHT, type SavedCake } from '@sweet/shared';
 import { CakeHands } from '../cake/CakeHands';
 import { CakeModel } from '../cake/CakeModel';
 import { CakeStand, PLATE_TOP } from '../cake/CakeStand';
@@ -9,6 +10,8 @@ import { DropIn } from '../cake/DropIn';
 import { placeOn } from '../cake/placement';
 import { stickAxis, stickLength } from '../flags/Flag';
 import { FlagGrab } from '../flags/FlagHands';
+import { openStudio } from '../lib/photo';
+import { hide, pose } from '../lib/pose';
 import { reduceQuality, useQuality } from '../lib/quality';
 import { STEPS, useGame } from '../store/game';
 import { Candle } from '../wish/Candle';
@@ -19,6 +22,22 @@ import { CameraRig, FOV, type CameraView } from './CameraRig';
 import { Effects } from './Effects';
 import { Lighting } from './Lighting';
 import { Table } from './Table';
+
+/** Scenery left out of photos. */
+function Offstage({ children }: { children: ReactNode }) {
+  const ref = useRef<Group>(null);
+  return <group ref={ref} userData={pose(() => hide(ref.current))}>{children}</group>;
+}
+
+function PhotoBooth() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    openStudio({ gl, scene });
+    return () => openStudio(null);
+  }, [gl, scene]);
+  return null;
+}
 
 /** Camera target for the flag picked from the list. */
 function useFlagFocus(): CameraView['focus'] {
@@ -52,15 +71,21 @@ function useView(wide: boolean): CameraView {
   const phase = useGame((s) => s.phase);
   const azimuth = useCandleAngle();
   const focus = useFlagFocus();
+  const viewing = useGame((s) => s.viewing);
+  const front = useMemo(() => (viewing ? clearestView(viewing.cake, viewing.flags, viewing.candle) : 0), [viewing]);
   if (screen === 'landing') {
     return wide
       ? { height: 1.75, distance: 9.6, shift: [0.2, 0], spin: true }
       : { height: 1.75, distance: 9.1, shift: [0, -0.04], spin: true };
   }
+  if (viewing) {
+    const top = PLATE_TOP[viewing.cake.plate] + viewing.cake.tiers.length * TIER_HEIGHT + 1.1;
+    return { height: top / 2, distance: Math.max(wide ? 9 : 8.4, top * 3), shift: [0, wide ? 0 : 0.04], azimuth: front, spin: true };
+  }
   if (screen === 'gallery') return { height: 1.75, distance: wide ? 11 : 10, spin: true };
   const rim = PLATE_TOP[plate] + tiers * TIER_HEIGHT;
   if (phase === 'wish') return { height: rim + 0.4, distance: wide ? 8 : 7.6, shift: [0, wide ? 0.15 : 0.17], polar: 1.3, azimuth, ease: 0.8 };
-  if (phase === 'celebrate') return { height: rim / 2 + 1.55, distance: wide ? Math.max(12.5, rim * 3.6) : Math.max(9, rim * 2.7), polar: 1.45, spin: true, ease: 1.1 };
+  if (phase === 'celebrate') return { height: rim / 2 + 1.55, distance: wide ? Math.max(13, rim * 3.9) : Math.max(9.4, rim * 2.8), shift: [0, wide ? 0.11 : 0.09], polar: 1.45, spin: true, ease: 1.1 };
   if (step === 'flags') {
     const top = PLATE_TOP[plate] + tiers * TIER_HEIGHT + 1.2;
     const distance = Math.max(wide ? 9.4 : 8.4, top * 2.7);
@@ -69,6 +94,22 @@ function useView(wide: boolean): CameraView {
   // Fit the cake into the space above the builder panel.
   const tall = PLATE_TOP[plate] + tiers * TIER_HEIGHT + 0.3;
   return { height: tall / 2, distance: Math.max(wide ? 9 : 8.2, tall * 3.75), shift: [0, wide ? 0.14 : 0.09], polar: 1.14 };
+}
+
+/** A cake from the gallery, candle and all, just as it was finished. */
+function KeptCake({ saved: { cake, flags, candle } }: { saved: SavedCake }) {
+  const { toppings, standing, angle } = useMemo(() => {
+    const side = clearestView(cake, flags, candle);
+    return { angle: side, toppings: makeRoom(cake, cake.toppings, candle, side), standing: makeRoom(cake, flags, candle, side) };
+  }, [cake, flags, candle]);
+  const shown = useMemo(() => ({ ...cake, toppings }), [cake, toppings]);
+  return (
+    <CakeModel cake={shown} flags={standing}>
+      <group position-y={candleBase(cake)} rotation-y={angle}>
+        <Candle style={candle} lit={false} smoky={false} scale={candleScale(cake, candle)} />
+      </group>
+    </CakeModel>
+  );
 }
 
 /** The cake being built, with everything needed to decorate it. */
@@ -121,12 +162,14 @@ function World() {
   const phase = useGame((s) => s.phase);
   const players = useGame((s) => s.players);
   const tints = useMemo(() => players.map((p) => p.color), [players]);
-  const plate = building ? picked : sampleCake.plate;
+  const viewing = useGame((s) => s.viewing);
+  const plate = building ? picked : (viewing?.cake ?? sampleCake).plate;
 
   return (
     <>
       <BakeryBackdrop />
       <Lighting shadowSize={quality.shadowSize} />
+      <PhotoBooth />
       <CameraRig {...useView(wide)} />
       <Table />
       <ContactShadows key={plate} position-y={0.006} scale={7} far={1.4} blur={2.2} opacity={0.5} color="#7a3a44" resolution={512} frames={120} />
@@ -134,10 +177,10 @@ function World() {
         <CakeStand type={plate} />
       </DropIn>
       <group position-y={PLATE_TOP[plate]}>
-        {building ? <WorkingCake /> : <CakeModel key="sample" cake={sampleCake} flags={sampleFlags} />}
+        {building ? <WorkingCake /> : viewing ? <KeptCake key={viewing.id} saved={viewing} /> : <CakeModel key="sample" cake={sampleCake} flags={sampleFlags} />}
       </group>
-      <Sparkles count={quality.sparkles} size={5} speed={0.35} scale={[6.5, 4.5, 6.5]} position-y={2.6} color={colors.butter} opacity={0.85} raycast={() => null} />
-      {building && phase === 'celebrate' && <Fireworks tints={tints} sparks={quality.fireworks} />}
+      <Offstage><Sparkles count={quality.sparkles} size={5} speed={0.35} scale={[6.5, 4.5, 6.5]} position-y={2.6} color={colors.butter} opacity={0.85} raycast={() => null} /></Offstage>
+      {building && phase === 'celebrate' && <Offstage><Fireworks tints={tints} sparks={quality.fireworks} /></Offstage>}
       <Effects quality={quality} />
     </>
   );

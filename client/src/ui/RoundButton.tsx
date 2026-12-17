@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 
 const paths = {
   left: 'M9 5 4 10l5 5M4 10h9a6 6 0 0 1 0 12H9',
+  back: 'M14.5 5l-7 7 7 7',
   right: 'M15 5l5 5-5 5M20 10h-9a6 6 0 0 0 0 12h4',
   bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   home: 'M4 11 12 4l8 7M6 10v10h12V10M10 20v-5h4v5',

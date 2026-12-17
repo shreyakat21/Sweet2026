@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
+import { atRest, pose } from '../lib/pose';
 import { tick } from '../lib/tick';
 
 interface Props {
@@ -22,8 +23,8 @@ export function DropIn({ children, delay = 0, height = 2.5, squash = 0.28 }: Pro
     if (!g || time.current > FALL + 1.6) return;
     time.current += tick(delta);
     const t = time.current;
+    g.visible = t > 0;
     if (t <= 0) return;
-    g.visible = true;
     if (t < FALL) {
       const k = t / FALL;
       g.position.y = height * (1 - k * k);
@@ -36,5 +37,5 @@ export function DropIn({ children, delay = 0, height = 2.5, squash = 0.28 }: Pro
     g.position.y = 0;
     g.scale.set(1 / Math.sqrt(y), y, 1 / Math.sqrt(y));
   });
-  return <group ref={ref} visible={false} position-y={height}>{children}</group>;
+  return <group ref={ref} userData={pose(() => atRest(ref.current))} visible={false} position-y={height}>{children}</group>;
 }

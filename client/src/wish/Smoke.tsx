@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { hide, pose } from '../lib/pose';
 import { tick } from '../lib/tick';
 import { noise2, standingQuad, uprightVertex } from './billboard';
 
@@ -41,5 +42,5 @@ export function Smoke({ active, size, phase }: { active: boolean; size: number; 
     mesh.current.visible = active && age.current < LASTS;
     material.uniforms.age!.value = age.current;
   });
-  return <mesh ref={mesh} geometry={standingQuad} material={material} visible={false} frustumCulled={false} renderOrder={5} raycast={() => null} />;
+  return <mesh ref={mesh} userData={pose(() => hide(mesh.current))} geometry={standingQuad} material={material} visible={false} frustumCulled={false} renderOrder={5} raycast={() => null} />;
 }

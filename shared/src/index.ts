@@ -8,3 +8,4 @@ export * from './surface';
 export * from './sampleCake';
 export * from './flagActions';
 export * from './cakeActions';
+export * from './savedCake';

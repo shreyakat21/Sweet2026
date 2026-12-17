@@ -1,7 +1,5 @@
-import { anchorFromPoint, resolveAnchor, tierRadius, type Anchor, type Cake, type Flag, type Topping } from '@sweet/shared';
+import { anchorFromPoint, resolveAnchor, tierRadius, type Anchor, type Cake, type CandleStyle, type Flag, type Topping } from '@sweet/shared';
 import { placeOn } from '../cake/placement';
-
-export type CandleStyle = 'numbers' | 'striped';
 
 /** Candle size for the top tier it stands on. */
 export const candleScale = (cake: Pick<Cake, 'tiers'>, style: CandleStyle): number =>

@@ -5,6 +5,7 @@ import { playerColors, type Anchor, type Flag as FlagData } from '@sweet/shared'
 import { placeOn, type CakeBody } from '../cake/placement';
 import { part, merge } from '../lib/geometry';
 import { material } from '../lib/materials';
+import { atRest, pose } from '../lib/pose';
 import { tick } from '../lib/tick';
 import { breeze, CLOTH, clothGeometry, clothMaterial } from './cloth';
 import { drawFlag, flagFontReady } from './flagTexture';
@@ -116,8 +117,18 @@ export function Flag({ cake, flag, delay = 0, preview = false, lively = false, c
     b.rotation.set(0.1 * decay * Math.sin(s * 24), 0, 0.13 * decay * Math.sin(s * 21));
   });
 
+  const posed = pose((lens) => {
+    const turn = swivel.current?.rotation;
+    if (!root.current || !turn) return undefined;
+    const before = turn.y;
+    const eye = root.current.worldToLocal(lens.clone());
+    turn.y = Math.atan2(eye.x, eye.z);
+    const back = atRest(body.current);
+    return () => { turn.y = before; back(); };
+  });
+
   return (
-    <group ref={root} position={position} quaternion={quaternion}>
+    <group ref={root} position={position} quaternion={quaternion} userData={posed}>
       <group ref={body} visible={false}>
         <mesh geometry={stick} material={material('matte', 'vertex')} position-y={-0.16} scale-y={length + 0.16} castShadow />
         <mesh geometry={bead} material={material('glossy', playerColors[color])} position-y={length + 0.03} castShadow />

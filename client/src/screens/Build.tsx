@@ -8,7 +8,7 @@ import { RoundButton } from '../ui/RoundButton';
 import { StepBar } from '../ui/StepBar';
 import { stepPanels } from './BuildSteps';
 import { FlagsPanel } from './FlagsPanel';
-import { Banner, PartyButtons } from './Party';
+import { Banner, PartyPanel } from './Party';
 import { Wish } from './Wish';
 
 function useShortcuts() {
@@ -80,7 +80,7 @@ export function Build() {
       </header>
       {building && <StepPanel />}
       {phase === 'wish' && <Wish />}
-      {phase === 'celebrate' && <><div className="absolute top-[9vh]"><Banner /></div><PartyButtons /></>}
+      {phase === 'celebrate' && <><div className="absolute top-[9vh]"><Banner /></div><PartyPanel /></>}
       <AnimatePresence>{card && <FlagCard key={card.id ?? 'new'} id={card.id} />}</AnimatePresence>
     </motion.main>
   );

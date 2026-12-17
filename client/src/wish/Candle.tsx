@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { colors, type Vec3 } from '@sweet/shared';
+import { colors, type CandleStyle, type Vec3 } from '@sweet/shared';
 import { digitX, pipedDigits } from '../cake/toppings/numbers';
 import { DropIn } from '../cake/DropIn';
 import { merge, part } from '../lib/geometry';
@@ -9,7 +9,6 @@ import { material } from '../lib/materials';
 import { breathLevel } from './breath';
 import { Flame } from './Flame';
 import { Smoke } from './Smoke';
-import type { CandleStyle } from './stage';
 
 const WICK = '#4a3029';
 const wick = (x: number, y: number) => part(new THREE.CapsuleGeometry(0.009, 0.05, 4, 8), WICK, { position: [x, y + 0.03, 0] });
@@ -81,10 +80,12 @@ interface Props {
   style: CandleStyle;
   lit: boolean;
   scale: number;
+  /** False when it went out long ago. */
+  smoky?: boolean;
 }
 
 /** Drops onto the cake, lights itself, and smokes when it's blown out. */
-export function Candle({ style, lit, scale }: Props) {
+export function Candle({ style, lit, scale, smoky = true }: Props) {
   const { geometry, flames, flame } = styles[style];
   const body = useRef<THREE.Group>(null);
   const wax = useMemo(() => material('glossy', 'vertex'), []);
@@ -99,7 +100,7 @@ export function Candle({ style, lit, scale }: Props) {
         {flames.map((at, i) => (
           <group key={i} position={at}>
             <Flame lit={lit} size={flame} phase={i * 2.3} delay={1.15 + i * 0.14} />
-            <Smoke active={!lit} size={flame * 5} phase={i * 1.7} />
+            <Smoke active={smoky && !lit} size={flame * 5} phase={i * 1.7} />
           </group>
         ))}
       </group>

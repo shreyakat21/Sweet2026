@@ -157,7 +157,7 @@ const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.m
 /** Keep an anchor on a surface that exists and isn't hidden under the next tier. */
 export function clampAnchor(tierCount: number, anchor: Anchor): Anchor {
   const tier = clamp(Math.round(anchor.tier), 0, tierCount - 1);
-  const u = ((anchor.u % 1) + 1) % 1;
+  const u = anchor.u >= 0 && anchor.u < 1 ? anchor.u : ((anchor.u % 1) + 1) % 1;
   if (anchor.face === 'side') return { tier, face: 'side', u, v: clamp(anchor.v, SIDE_MIN, SIDE_MAX) };
   // Tiers share an outline at different scales, so the covered area is a plain ratio.
   const covered = tier < tierCount - 1 ? (tierRadius(tier + 1) + TIER_GAP) / tierRadius(tier) : 0;

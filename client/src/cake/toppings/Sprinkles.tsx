@@ -5,6 +5,7 @@ import {
   anchorFromPoint, MAX_TOPPINGS, perimeter, resolveAnchor, seededRandom, sprinkleColors, TIER_HEIGHT, tierRadius,
   type Shape, type Topping,
 } from '@sweet/shared';
+import { pose } from '../../lib/pose';
 import { tick } from '../../lib/tick';
 import { placeOn, type CakeBody } from '../placement';
 
@@ -101,5 +102,12 @@ export function Sprinkles({ shape, tiers, pinches, delay = 0 }: Props) {
     moving.current = busy;
   });
 
-  return <instancedMesh ref={ref} args={[grain, grainMaterial, CAPACITY]} castShadow frustumCulled={false} />;
+  // Falling grains are put back by the next frame.
+  const landed = pose(() => {
+    const m = new THREE.Matrix4();
+    grains.forEach((g, i) => ref.current?.setMatrixAt(i, m.compose(g.rest, g.turn, ONE)));
+    if (ref.current) ref.current.instanceMatrix.needsUpdate = true;
+  });
+
+  return <instancedMesh ref={ref} userData={landed} args={[grain, grainMaterial, CAPACITY]} castShadow frustumCulled={false} />;
 }

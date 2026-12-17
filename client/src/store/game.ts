@@ -1,9 +1,8 @@
 import { create } from 'zustand';
 import {
-  applyCakeAction, applyFlagAction, candleOut, clampAnchor, MAX_FLAGS, MAX_TOPPINGS, newCake, openSpot, recordEdit, settleFlags, undoLast,
-  type Anchor, type Bake, type Cake, type CakeAction, type Edit, type Flag, type FlagAction, type Phase, type Player, type Tier, type ToppingType,
+  applyCakeAction, applyFlagAction, candleOut, clampAnchor, cleanName, MAX_FLAGS, MAX_NAME, MAX_TOPPINGS, newCake, openSpot, recordEdit, settleFlags, undoLast,
+  type Anchor, type Bake, type Cake, type CakeAction, type CandleStyle, type Edit, type Flag, type FlagAction, type Phase, type Player, type SavedCake, type Tier, type ToppingType,
 } from '@sweet/shared';
-import type { CandleStyle } from '../wish/stage';
 
 export type Screen = 'landing' | 'build' | 'gallery';
 
@@ -15,6 +14,8 @@ interface Draft {
   seed: number;
   rotation: number;
 }
+
+type Kept = Pick<GameState, 'cake' | 'flags' | 'candle' | 'players'>;
 
 interface GameState {
   screen: Screen;
@@ -52,9 +53,16 @@ interface GameState {
   together: boolean;
   /** When each player last blew, by player id. */
   blows: Record<string, number>;
+  /** Names this cake in the gallery, so saving twice updates one entry. */
+  bakeId: string;
+  /** What the last save held, to tell whether anything changed since. */
+  kept: Kept | null;
+  /** Saved cake open in the gallery's viewer. */
+  viewing: SavedCake | null;
 
   goTo: (screen: Screen) => void;
   startBaking: () => void;
+  bakeAnother: () => void;
   setStep: (step: Step) => void;
   pickTier: (tier: number | 'all') => void;
   dispatch: (action: CakeAction) => void;
@@ -82,11 +90,23 @@ interface GameState {
   setTogether: (together: boolean) => void;
   blowCandle: () => void;
   relight: () => void;
+  setName: (name: string) => void;
+  keep: () => void;
+  view: (cake: SavedCake | null) => void;
 }
 
 const newDraft = (): Draft => ({ seed: Math.floor(Math.random() * 1e6), rotation: Math.random() * Math.PI * 2 });
-const solo: Player = { id: 'solo', name: 'You', color: 'pink', ready: true, connected: true };
+const NAME = 'sweet2026-name';
+const myName = (() => { try { return cleanName(localStorage.getItem(NAME) ?? ''); } catch { return ''; } })();
+/** The name stays empty until they sign the cake. */
+const solo: Player = { id: 'solo', name: myName, color: 'pink', ready: true, connected: true };
 const LANDING_MS = 430;
+
+const freshBake = () => ({
+  cake: newCake(Math.floor(Math.random() * 1e6)), flags: [], history: [], step: 'plate' as const, reached: 0, tierPick: 'all' as const,
+  tool: null, ghost: null, selected: null, hovered: null, moving: null, card: null, holding: null, focus: null,
+  done: [], phase: 'build' as const, blows: {}, bakeId: crypto.randomUUID(), kept: null,
+});
 
 export const useGame = create<GameState>((set, get) => ({
   screen: 'landing',
@@ -114,13 +134,16 @@ export const useGame = create<GameState>((set, get) => ({
   candle: 'numbers',
   together: false,
   blows: {},
+  bakeId: crypto.randomUUID(),
+  kept: null,
+  viewing: null,
 
-  goTo: (screen) => set({ screen }),
+  goTo: (screen) => set({ screen, viewing: null }),
   startBaking: () => {
     // Coming back from the landing page picks up the cake in progress.
-    if (!get().history.length) set({ cake: newCake(Math.floor(Math.random() * 1e6)), flags: [], step: 'plate', reached: 0 });
-    set({ screen: 'build' });
+    set({ ...(!get().history.length && freshBake()), screen: 'build' });
   },
+  bakeAnother: () => set({ ...freshBake(), screen: 'build' }),
   setStep: (step) => set((s) => ({
     step, reached: Math.max(s.reached, STEPS.indexOf(step)), tool: null, ghost: null, selected: null, hovered: null, moving: null,
     card: null, holding: null, focus: null, done: [], phase: 'build',
@@ -245,7 +268,19 @@ export const useGame = create<GameState>((set, get) => ({
     set({ blows, ...(candleOut(blows, here, together, now) && { phase: 'celebrate' as const }) });
   },
   relight: () => set({ phase: 'wish', blows: {} }),
+  setName: (typed) => set((s) => {
+    const name = [...typed].slice(0, MAX_NAME).join('');
+    try { localStorage.setItem(NAME, cleanName(name)); } catch { /* private window */ }
+    const me = { ...s.me, name };
+    return { me, players: s.players.map((p) => (p.id === me.id ? me : p)) };
+  }),
+  keep: () => set(({ cake, flags, candle, players }) => ({ kept: { cake, flags, candle, players } })),
+  view: (viewing) => set({ viewing }),
 }));
+
+/** True while the saved copy matches what's on the table. */
+export const useKept = (): boolean => useGame(({ kept, cake, flags, candle, players }) =>
+  !!kept && kept.cake === cake && kept.flags === flags && kept.candle === candle && kept.players === players);
 
 /** Who to credit for something on the cake. */
 export function useOwner(id: string | undefined): Player | undefined {

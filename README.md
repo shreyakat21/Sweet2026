@@ -39,12 +39,16 @@ The bakery behind the cake is a small 3D room, drawn once at startup through a l
 - Is it too easy or too hard to blow out? Change the thresholds in `shared/src/blowConfig.ts`.
 - `@mediapipe/tasks-vision` is pinned to 0.10.17 on purpose. Version 1.4.0 sends usage metrics to Google.
 
+## Saved cakes
+
+Cakes are saved in this browser's local storage, so they stay on one device and go away if you clear the site's data. Each cake is its own entry (`sweet2026-cake-…`) and is checked by `parseSavedCake` in `shared/src/savedCake.ts` before it's shown.
+
 ## Milestones
 
 - [x] 1. Scene, stands, camera, landing page
 - [x] 2. Solo cake builder
 - [x] 3. Accomplishment flags
 - [x] 4. Candle, blow detection, fireworks
-- [ ] 5. Save, gallery, PNG export
+- [x] 5. Save, gallery, PNG export
 - [ ] 6. Multiplayer
 - [ ] 7. Sounds, polish, deploy guide

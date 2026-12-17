@@ -12,7 +12,7 @@ export interface CameraView {
   spin?: boolean;
   /** Angle down from straight overhead, in radians. */
   polar?: number;
-  /** Which side of the cake to face when not spinning, in radians. */
+  /** Which side of the cake to face, in radians. With `spin`, faces it for a moment before turning. */
   azimuth?: number;
   /** Roughly how many seconds a move takes to settle. */
   ease?: number;
@@ -24,11 +24,13 @@ export const FOV = 30;
 const { ACTION } = CameraControlsImpl;
 
 /** Orbit around the cake within limits, gliding to a new view when it changes. */
-export function CameraRig({ height, distance, shift = [0, 0], spin = false, polar = 1.36, azimuth = 0, ease = 0.45, focus = null }: CameraView) {
+export function CameraRig({ height, distance, shift = [0, 0], spin = false, polar = 1.36, azimuth: facing, ease = 0.45, focus = null }: CameraView) {
   const controls = useRef<CameraControls>(null);
   const held = useRef(false);
   const started = useRef(false);
   const focused = useRef(false);
+  const pause = useRef(0);
+  const azimuth = facing ?? (spin ? null : 0);
   const aspect = useThree((s) => s.size.width / s.size.height);
   // Back away on narrow screens so the cake still fits.
   const reach = distance * Math.max(1, 1.02 / aspect);
@@ -57,7 +59,8 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
     void c.moveTo(0, height, 0, animate);
     void c.dollyTo(reach, animate);
     void c.rotatePolarTo(polar, animate);
-    if (!spin && !focused.current) {
+    if (azimuth !== null && !focused.current) {
+      pause.current = spin ? 5 : 0;
       // Come around by the shorter way.
       c.normalizeRotations();
       const turn = azimuth - c.azimuthAngle;
@@ -69,7 +72,9 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
 
   useFrame((_, delta) => {
     const c = controls.current;
-    if (c && spin && !held.current) c.azimuthAngle += tick(delta) * 0.22;
+    if (!c || !spin || held.current) return;
+    pause.current -= tick(delta);
+    if (pause.current <= 0) c.azimuthAngle += tick(delta) * 0.22;
   });
 
   return (
