@@ -56,7 +56,7 @@ export function Wish() {
   return (
     <motion.section
       aria-labelledby="wish-title"
-      className={`glass pointer-events-auto grid w-full max-w-3xl items-center gap-3 rounded-[30px] p-4 sm:gap-x-6 sm:p-5 ${watching ? 'grid-cols-[auto_1fr]' : ''}`}
+      className={`docked glass pointer-events-auto grid w-full max-w-3xl items-center gap-3 rounded-[30px] p-4 sm:gap-x-6 sm:p-5 ${watching ? 'grid-cols-[auto_1fr]' : ''}`}
       initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 22, delay: 0.5 }}
     >
       {/* Stays mounted so the stream has somewhere to go the moment it's allowed. */}

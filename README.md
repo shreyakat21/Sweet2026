@@ -4,7 +4,7 @@ A cozy 3D cake game. Bake a cake with a friend, cover it in flags for everything
 
 ## Run it
 
-You need Node 20 or newer.
+You need Node 20.19 or newer, or 22.12 or newer.
 
 ```bash
 npm install
@@ -16,6 +16,7 @@ Open http://localhost:5180. The game server runs alongside it on port 3180 (chec
 | Command | What it does |
 |---|---|
 | `npm run dev` | Starts the client and server together |
+| `npm run dev:phone` | The same, and also opens the game to phones on your wifi |
 | `npm run typecheck` | Checks types in every package |
 | `npm test` | Tests the cake rules, the room rules, and the server over real sockets |
 | `npm run build` | Builds the client into `client/dist` |
@@ -31,7 +32,17 @@ Open http://localhost:5180. The game server runs alongside it on port 3180 (chec
   - `net/` the connection to the game server
   - `screens/` and `ui/` the 2D overlay
 
-The bakery behind the cake is a small 3D room, drawn once at startup through a lens blur and reused as the background. The game lowers its own visual quality if the frame rate drops.
+The bakery behind the cake is a small 3D room, drawn once at startup through a lens blur and reused as the background.
+
+## Playing on phones
+
+Stop `npm run dev`, run `npm run dev:phone`, and open the `Network` address it prints on a phone that's on the same wifi. Windows may ask to let Node through the firewall. The camera and microphone stay off there, because browsers only allow them on `https://`, so use **Tap to blow**. The published site has no such limit.
+
+Phones start in a lighter mode: smaller shadows, plain panels instead of frosted glass, and fewer sparkles. Any device that can't hold about 45 frames a second steps down further by itself. The levels are in `client/src/lib/quality.ts`.
+
+## Sounds
+
+Every sound is made in code in `client/src/lib/sound.ts`, so there are no audio files. `moments.ts` watches the cake and decides what happened, and `soundtrack.ts` picks the sound. The mute button is on every screen and is remembered.
 
 ## Baking together
 
@@ -52,8 +63,6 @@ How it works:
 - Rooms live in the server's memory, so restarting the server closes them. Players keep the cake they were making and can finish it alone. An empty room is cleared after 30 minutes.
 - Camera and microphone data is never sent, only the fact that someone blew.
 
-When the client and server are on different hosts, build the client with `VITE_SERVER_URL` set to the server's address, and run the server with `CLIENT_ORIGIN` set to the client's address.
-
 ## Blowing out the candle
 
 - The camera and microphone only work on `https://` or `localhost`. Browsers block them everywhere else.
@@ -63,7 +72,51 @@ When the client and server are on different hosts, build the client with `VITE_S
 
 ## Saved cakes
 
+A solo cake in progress survives a reload, but not closing the tab.
+
 Cakes are saved in this browser's local storage, so they stay on one device and go away if you clear the site's data. Each cake is its own entry (`sweet2026-cake-…`) and is checked by `parseSavedCake` in `shared/src/savedCake.ts` before it's shown.
+
+## Putting it online
+
+The game is files, which GitHub Pages hosts for free. Rooms also need the small server in `server/`, which Pages can't run. Without it, the site offers solo baking only.
+
+### 1. The game, on GitHub Pages
+
+1. On GitHub, open the repo's **Settings > Pages** and set **Source** to **GitHub Actions**. This is needed once.
+2. Push to `main`, or open **Actions > Publish to GitHub Pages** and pick **Run workflow**.
+3. The game appears at https://shreyakat21.github.io/Sweet2026/ in a few minutes.
+
+Every push to `main` runs the tests and publishes again. The steps are in `.github/workflows/pages.yml`.
+
+### 2. The server, on Render
+
+1. Sign in at https://render.com and pick **New > Blueprint**. Choose this repo. `render.yaml` fills in the rest, including the free plan.
+2. When it's live, open its address with `/health` on the end. You should see `{"ok":true}`.
+3. On GitHub, open **Settings > Secrets and variables > Actions > Variables** and add `SERVER_URL` with the server's address, such as `https://sweet-2026-server.onrender.com`.
+4. Run the **Publish to GitHub Pages** workflow again. **Start Game** now offers rooms.
+
+Render's free servers sleep after 15 quiet minutes and take about a minute to wake. The game says so while it waits. Restarts close any open rooms, but players keep their cakes.
+
+**Railway instead:** make a project from this repo, set the start command to `npm start`, add a `CLIENT_ORIGIN` variable set to `https://shreyakat21.github.io`, then generate a domain under **Settings > Networking**. Carry on from step 2.
+
+### If something's wrong
+
+| What you see | What to check |
+|---|---|
+| The workflow stops at "configure-pages" | Pages isn't set to **GitHub Actions** yet |
+| **Start Game** goes straight to baking alone | `SERVER_URL` is missing, or the workflow hasn't run since you added it |
+| "We can't reach the bakery right now" | Open the server's `/health` address. If that works, `CLIENT_ORIGIN` on the server doesn't match the game's address |
+| Friends lose each other at random | Run only one copy of the server. Rooms live in its memory |
+
+### Settings
+
+| Where | Name | What it is |
+|---|---|---|
+| Client build | `VITE_SERVER_URL` | The server's address. Leave it out when both share one address |
+| Client build | `BASE_PATH` | Folder the game is served from, such as `/Sweet2026/` |
+| Client build | `VITE_FILES_ONLY` | `true` hides rooms when there's no server address |
+| Server | `CLIENT_ORIGIN` | Addresses allowed to connect, separated by commas |
+| Server | `PORT` | Set by the host |
 
 ## Milestones
 
@@ -73,4 +126,4 @@ Cakes are saved in this browser's local storage, so they stay on one device and 
 - [x] 4. Candle, blow detection, fireworks
 - [x] 5. Save, gallery, PNG export
 - [x] 6. Multiplayer
-- [ ] 7. Sounds, polish, deploy guide
+- [x] 7. Sounds, polish, deploy guide

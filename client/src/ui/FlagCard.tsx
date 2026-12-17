@@ -19,7 +19,7 @@ export function FlagCard({ id }: { id: string | null }) {
   };
   return (
     <motion.div
-      className="pointer-events-auto absolute inset-0 z-50 grid place-items-center bg-cocoa/25 p-4"
+      className="pointer-events-auto fixed inset-0 z-50 grid place-items-center bg-cocoa/25 p-4"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}
       onPointerDown={(e) => { if (e.target === e.currentTarget) closeCard(); }}
     >

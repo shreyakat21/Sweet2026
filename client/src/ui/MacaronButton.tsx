@@ -27,7 +27,7 @@ export function MacaronButton({ children, onClick, submit, disabled, tone = 'pin
   };
   return (
     <motion.button
-      type={submit ? 'submit' : 'button'} onClick={onClick} disabled={disabled}
+      data-squish="" type={submit ? 'submit' : 'button'} onClick={onClick} disabled={disabled}
       initial="rest" animate="rest" whileHover="hover" whileTap="press"
       className={`relative block font-display font-semibold text-cocoa transition-opacity select-none disabled:pointer-events-none disabled:opacity-45 ${box}`}
     >

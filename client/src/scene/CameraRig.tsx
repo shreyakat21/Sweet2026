@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { CameraControls, CameraControlsImpl } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
+import { calm } from '../lib/calm';
 import { tick } from '../lib/tick';
 
 export interface CameraView {
@@ -72,7 +73,7 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
 
   useFrame((_, delta) => {
     const c = controls.current;
-    if (!c || !spin || held.current) return;
+    if (!c || !spin || held.current || calm()) return;
     pause.current -= tick(delta);
     if (pause.current <= 0) c.azimuthAngle += tick(delta) * 0.22;
   });

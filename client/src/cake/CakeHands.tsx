@@ -8,6 +8,7 @@ import { pointAt } from '../net/room';
 import { useGame, useOwner } from '../store/game';
 import { RoundButton } from '../ui/RoundButton';
 import { HeldFlag } from '../flags/FlagHands';
+import { Crumbs } from './Crumbs';
 import { BuddyBag } from './BuddyBag';
 import { labelPosition } from './labelPosition';
 import { placeOn } from './placement';
@@ -161,24 +162,31 @@ function Grab({ topping }: { topping: Topping }) {
   );
 }
 
-function Tooltip({ topping }: { topping: Topping }) {
-  const cake = useGame((s) => s.cake);
+function AddedBy({ topping }: { topping: Topping }) {
   const me = useGame((s) => s.me);
   const owner = useOwner(topping.addedBy);
+  return (
+    <div className="glass flex items-center gap-2 rounded-full px-3 py-1 text-sm font-bold whitespace-nowrap">
+      <span className="size-3 rounded-full" style={{ background: owner ? playerColors[owner.color] : '#ccc' }} />
+      {toppingDefs[topping.type].label}, added by {owner?.id === me.id ? 'you' : (owner?.name || 'a baker')}
+    </div>
+  );
+}
+
+function Tooltip({ topping }: { topping: Topping }) {
+  const cake = useGame((s) => s.cake);
   const { position } = placeOn(cake, topping.anchor);
   return (
     <group position={position}>
       <Html center calculatePosition={labelPosition} position={[0, 0.62, 0]} zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
-        <div className="glass flex items-center gap-2 rounded-full px-3 py-1 text-sm font-bold whitespace-nowrap">
-          <span className="size-3 rounded-full" style={{ background: owner ? playerColors[owner.color] : '#ccc' }} />
-          {toppingDefs[topping.type].label}, added by {owner?.id === me.id ? 'you' : (owner?.name ?? 'a baker')}
-        </div>
+        <AddedBy topping={topping} />
       </Html>
     </group>
   );
 }
 
 function SelectedTools({ topping }: { topping: Topping }) {
+  const sharing = useGame((s) => s.players.length > 1);
   const cake = useGame((s) => s.cake);
   const dispatch = useGame((s) => s.dispatch);
   const select = useGame((s) => s.select);
@@ -187,10 +195,14 @@ function SelectedTools({ topping }: { topping: Topping }) {
   return (
     <group position={position}>
       <Html center calculatePosition={labelPosition} position={[0, 0.75, 0]} zIndexRange={[30, 20]}>
-        <div className="glass flex gap-1.5 rounded-full p-1.5">
-          <RoundButton label="Turn left" icon="left" onClick={() => turn(Math.PI / 8)} />
-          <RoundButton label="Turn right" icon="right" onClick={() => turn(-Math.PI / 8)} />
-          <RoundButton label="Remove" icon="bin" onClick={() => { select(null); dispatch({ type: 'topping:remove', id: topping.id }); }} />
+        <div className={`flex flex-col items-center gap-1.5 ${sharing ? '-translate-y-5' : ''}`}>
+          {/* Fingers can't hover, so picking a topping tells whose it is too. */}
+          {sharing && <AddedBy topping={topping} />}
+          <div className="glass flex gap-1.5 rounded-full p-1.5">
+            <RoundButton label="Turn left" icon="left" onClick={() => turn(Math.PI / 8)} />
+            <RoundButton label="Turn right" icon="right" onClick={() => turn(-Math.PI / 8)} />
+            <RoundButton label="Remove" icon="bin" onClick={() => { select(null); dispatch({ type: 'topping:remove', id: topping.id }); }} />
+          </div>
         </div>
       </Html>
     </group>
@@ -230,6 +242,7 @@ export function CakeHands() {
   return (
     <>
       <Surfaces />
+      <Crumbs />
       {sharing && <BuddyBag />}
       {step === 'flags' && <HeldFlag />}
       {editing && (

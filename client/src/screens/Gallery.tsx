@@ -6,6 +6,7 @@ import { loadCakes, removeCake } from '../lib/savedCakes';
 import { useGame } from '../store/game';
 import { Chip } from '../ui/Chip';
 import { MacaronButton } from '../ui/MacaronButton';
+import { MuteButton } from '../ui/MuteButton';
 import { RoundButton } from '../ui/RoundButton';
 import { CameraFlash } from './Party';
 
@@ -59,14 +60,15 @@ function Shelf() {
   const goTo = useGame((s) => s.goTo);
   const [cakes] = useState(loadCakes);
   return (
-    <motion.main key="shelf" className="absolute inset-0 grid place-items-center p-3 sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+    <motion.main key="shelf" className="pointer-events-auto absolute inset-0 grid place-items-center p-3 sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <motion.section
         aria-labelledby="gallery-title" className="glass flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-[36px]"
         initial={{ scale: 0.94, y: 20 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}
       >
         <header className="flex items-center gap-3 p-4 pb-2 sm:px-6 sm:pt-5">
           <RoundButton big label="Home" icon="home" onClick={() => goTo('landing')} />
-          <h2 id="gallery-title" className="flex-1 pr-12 text-center font-display text-3xl font-semibold">Saved cakes</h2>
+          <h2 id="gallery-title" className="flex-1 text-center font-display text-2xl font-semibold sm:text-3xl">Saved cakes</h2>
+          <MuteButton />
         </header>
         {cakes.length ? (
           <ul className="grid grid-cols-2 gap-x-4 gap-y-7 overflow-y-auto p-5 pt-6 sm:grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] sm:gap-x-6 sm:p-7">
@@ -102,12 +104,13 @@ function Viewer({ saved }: { saved: SavedCake }) {
       <CameraFlash shots={shots} />
       <header className="flex w-full items-start gap-2">
         <span className="pointer-events-auto"><RoundButton big label="Back to saved cakes" icon="back" onClick={() => view(null)} /></span>
-        <div className="flex min-w-0 flex-1 justify-center pr-14">
+        <div className="flex min-w-0 flex-1 justify-center">
           <div className="glass min-w-0 rounded-[24px] px-5 py-2 text-center">
             <h2 className="font-display text-xl leading-tight font-semibold text-balance sm:text-2xl">Baked by {credit(saved.bakers)}</h2>
             <p className="text-sm font-bold text-cocoa-soft">{longDate(saved.savedAt)}</p>
           </div>
         </div>
+        <span className="pointer-events-auto"><MuteButton /></span>
       </header>
       <section aria-label="Saved cake" className="glass pointer-events-auto flex flex-col items-center gap-2.5 rounded-[28px] px-5 py-3.5">
         {removing ? (

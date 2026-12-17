@@ -10,6 +10,10 @@ const MAX_ROOMS = 2000;
 /** How long an abandoned room waits for someone to come back. */
 const KEEP_MS = 30 * 60_000;
 
+/** Addresses allowed to connect, from a comma-separated list. Browsers leave out the path, so it's dropped here too. */
+export const parseOrigins = (list: string): string[] =>
+  list.split(',').map((o) => o.trim()).filter(Boolean).map((o) => (URL.canParse(o) ? new URL(o).origin : o));
+
 /** Allows bursts of `size`, refilling at `perSecond`. */
 function bucket(size: number, perSecond: number) {
   let left = size;

@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useSound } from '../lib/sound';
 import { STEPS, useCanUndo, useGame } from '../store/game';
 import { BuddyBadge } from '../ui/BuddyBadge';
 import { FlagCard } from '../ui/FlagCard';
 import { MacaronButton } from '../ui/MacaronButton';
+import { MuteButton } from '../ui/MuteButton';
 import { RoundButton } from '../ui/RoundButton';
 import { StepBar } from '../ui/StepBar';
 import { stepPanels } from './BuildSteps';
@@ -44,10 +44,10 @@ function StepPanel() {
   const at = STEPS.indexOf(step);
   const { title, Panel } = stepPanels[step];
   return (
-    <section className="glass pointer-events-auto w-full max-w-3xl rounded-[30px] p-3 sm:p-4">
+    <section className="docked glass pointer-events-auto w-full max-w-3xl short:rounded-[24px] short:p-2.5 rounded-[30px] p-3 sm:p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <MacaronButton size="sm" tone="lavender" onClick={() => (at ? setStep(STEPS[at - 1]!) : goTo('landing'))}>Back</MacaronButton>
-        <h2 className="text-center font-display text-lg leading-tight font-semibold sm:text-2xl">{title}</h2>
+        <h2 className="text-center font-display text-lg leading-tight font-semibold sm:text-2xl short:text-base">{title}</h2>
         <MacaronButton size="sm" onClick={() => setStep(STEPS[at + 1]!)}>{step === 'toppings' ? 'Flags' : 'Next'}</MacaronButton>
       </div>
       <AnimatePresence mode="wait" initial={false}>
@@ -61,7 +61,6 @@ function StepPanel() {
 
 export function Build() {
   const { goTo, undo, card, phase } = useGame();
-  const { muted, toggle } = useSound();
   const building = phase === 'build';
   const canUndo = useCanUndo();
   useShortcuts();
@@ -71,15 +70,15 @@ export function Build() {
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
     >
       <header className="flex w-full items-center justify-between gap-2">
-        <span className="pointer-events-auto"><RoundButton big label="Home" icon="home" onClick={() => goTo('landing')} /></span>
+        <span className={`pointer-events-auto ${building ? 'lg:w-[6.5rem] short:w-[6.5rem]' : ''}`}><RoundButton big label="Home" icon="home" onClick={() => goTo('landing')} /></span>
         {building && <StepBar />}
-        <span className="pointer-events-auto">
-          {building
-            ? <RoundButton big label="Undo my last change" icon="undo" onClick={undo} disabled={!canUndo} />
-            : <RoundButton big label={muted ? 'Turn sound on' : 'Turn sound off'} icon={muted ? 'muted' : 'sound'} onClick={toggle} />}
+        {/* No room beside the steps on small screens, so the sound button tucks in underneath. */}
+        <span className="pointer-events-auto relative flex gap-2">
+          <span className={building ? 'absolute top-[3.6rem] right-0 lg:static short:static' : ''}><MuteButton /></span>
+          {building && <RoundButton big label="Undo my last change" icon="undo" onClick={undo} disabled={!canUndo} />}
         </span>
       </header>
-      <div className="absolute top-[4.75rem] left-3 sm:top-[5.5rem] sm:left-5"><BuddyBadge /></div>
+      <div className="absolute top-[4.75rem] left-3 sm:top-[5.5rem] sm:left-5 short:top-[4.2rem]"><BuddyBadge /></div>
       {building && <StepPanel />}
       {phase === 'wish' && <Wish />}
       {phase === 'celebrate' && <><div className="absolute top-[9vh]"><Banner /></div><PartyPanel /></>}

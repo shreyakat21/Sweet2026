@@ -16,7 +16,11 @@ export function OptionCard({ label, selected, onSelect, children }: Props) {
       whileHover={{ y: -3 }} whileTap={{ scaleX: 1.03, scaleY: 0.88 }} transition={{ type: 'spring', stiffness: 500, damping: 15 }}
       className={`flex min-w-0 flex-col items-center justify-end gap-1 rounded-2xl border-[3px] px-1.5 py-2 text-sm leading-tight font-bold transition-colors ${selected ? 'border-strawberry bg-blush' : 'border-transparent bg-white/70'}`}
     >
-      {children}
+      {/* A happy hop when it gets picked. */}
+      <motion.span
+        className="grid place-items-center" initial={false}
+        animate={selected ? { scale: [1, 1.18, 0.96, 1], rotate: [0, -7, 5, 0] } : { scale: 1, rotate: 0 }} transition={{ duration: 0.45 }}
+      >{children}</motion.span>
       {label}
     </motion.button>
   );

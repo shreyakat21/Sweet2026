@@ -12,6 +12,7 @@ import { stickAxis, stickLength } from '../flags/Flag';
 import { FlagGrab } from '../flags/FlagHands';
 import { openStudio } from '../lib/photo';
 import { hide, pose } from '../lib/pose';
+import { OvenOut } from '../ui/Trouble';
 import { reduceQuality, useQuality } from '../lib/quality';
 import { STEPS, useGame } from '../store/game';
 import { Candle } from '../wish/Candle';
@@ -63,7 +64,7 @@ function useCandleAngle(): number {
 }
 
 /** Frames the cake for each screen, for wide and tall windows. */
-function useView(wide: boolean): CameraView {
+function useView(wide: boolean, sideways: boolean): CameraView {
   const screen = useGame((s) => s.screen);
   const plate = useGame((s) => s.cake.plate);
   const tiers = useGame((s) => (s.reached > 0 ? s.cake.tiers.length : 0));
@@ -84,6 +85,15 @@ function useView(wide: boolean): CameraView {
     return { height: top / 2, distance: Math.max(wide ? 9 : 8.4, top * 3), shift: [0, wide ? 0 : 0.04], azimuth: front, spin: true };
   }
   if (screen === 'gallery') return { height: 1.75, distance: wide ? 11 : 10, spin: true };
+  if (sideways) {
+    // A phone on its side: the panel takes the right half, so the cake gets the left.
+    const top = PLATE_TOP[plate] + tiers * TIER_HEIGHT + (step === 'flags' || phase !== 'build' ? 1.2 : 0.3);
+    const party = phase === 'celebrate';
+    return {
+      height: top / 2, distance: Math.max(9, top * (party ? 3.3 : 2.9)), shift: [-0.22, -0.05], ease: phase === 'build' ? undefined : 0.9,
+      polar: party ? 1.45 : phase === 'wish' ? 1.3 : 1.14, azimuth: phase === 'wish' ? azimuth : undefined, spin: party, focus: step === 'flags' && phase === 'build' ? focus : null,
+    };
+  }
   const rim = PLATE_TOP[plate] + tiers * TIER_HEIGHT;
   if (phase === 'wish') return { height: rim + 0.4, distance: wide ? 8 : 7.6, shift: [0, wide ? 0.15 : 0.17], polar: 1.3, azimuth, ease: 0.8 };
   if (phase === 'celebrate') return { height: rim / 2 + 1.55, distance: wide ? Math.max(13, rim * 3.9) : Math.max(9.4, rim * 2.8), shift: [0, wide ? 0.11 : 0.09], polar: 1.45, spin: true, ease: 1.1 };
@@ -162,6 +172,7 @@ function World() {
   const picked = useGame((s) => s.cake.plate);
   const quality = useQuality();
   const wide = useThree((s) => s.size.width > s.size.height);
+  const sideways = useThree((s) => s.size.height <= 500 && s.size.width / s.size.height >= 4 / 3);
   const building = screen === 'build';
   const phase = useGame((s) => s.phase);
   const players = useGame((s) => s.players);
@@ -174,7 +185,7 @@ function World() {
       <BakeryBackdrop />
       <Lighting shadowSize={quality.shadowSize} />
       <PhotoBooth />
-      <CameraRig {...useView(wide)} />
+      <CameraRig {...useView(wide, sideways)} />
       <Table />
       <ContactShadows key={plate} position-y={0.006} scale={7} far={1.4} blur={2.2} opacity={0.5} color="#7a3a44" resolution={512} frames={120} />
       <DropIn key={`stand-${plate}`} height={1.6} squash={0.14}>
@@ -183,7 +194,7 @@ function World() {
       <group position-y={PLATE_TOP[plate]}>
         {building ? <WorkingCake /> : viewing ? <KeptCake key={viewing.id} saved={viewing} /> : <CakeModel key="sample" cake={sampleCake} flags={sampleFlags} />}
       </group>
-      <Offstage><Sparkles count={quality.sparkles} size={5} speed={0.35} scale={[6.5, 4.5, 6.5]} position-y={2.6} color={colors.butter} opacity={0.85} raycast={() => null} /></Offstage>
+      {quality.sparkles > 0 && <Offstage><Sparkles count={quality.sparkles} size={5} speed={0.35} scale={[6.5, 4.5, 6.5]} position-y={2.6} color={colors.butter} opacity={0.85} raycast={() => null} /></Offstage>}
       {building && phase === 'celebrate' && <Offstage><Fireworks tints={tints} sparks={quality.fireworks} /></Offstage>}
       <Effects quality={quality} />
     </>
@@ -193,13 +204,8 @@ function World() {
 export function Scene() {
   const quality = useQuality();
   const [failed, setFailed] = useState(false);
-  if (failed) {
-    return (
-      <p className="absolute inset-0 grid place-items-center p-8 text-center font-bold">
-        The oven went out for a moment. Refresh the page to relight it.
-      </p>
-    );
-  }
+  useEffect(() => { document.documentElement.toggleAttribute('data-light', !quality.frost); }, [quality.frost]);
+  if (failed) return <OvenOut />;
   return (
     <Canvas
       className="!absolute inset-0" shadows="percentage" dpr={quality.dpr}

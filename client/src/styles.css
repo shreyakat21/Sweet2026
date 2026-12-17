@@ -2,6 +2,9 @@
 @import '@fontsource-variable/nunito';
 @import 'tailwindcss';
 
+/* A phone held sideways: panels move beside the cake instead of under it. Scene.tsx uses the same height. */
+@custom-variant short (@media (max-height: 500px) and (min-aspect-ratio: 4/3));
+
 /* Values come from shared/src/tokens.ts, set on :root in main.tsx. */
 @theme inline {
   --color-strawberry: var(--strawberry);
@@ -30,15 +33,30 @@
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
   }
-  button { cursor: pointer; }
+  button { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
   :focus-visible { outline: 3px solid var(--cocoa); outline-offset: 4px; }
 }
 
 @layer components {
+  /* Screens stay inside the notch and home bar; the bakery fills the whole display. */
+  .clear-of-notch {
+    position: absolute;
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    pointer-events: none;
+  }
   .glass {
     background: color-mix(in srgb, var(--cream) 78%, transparent);
     backdrop-filter: blur(14px) saturate(1.2);
     border: 2px solid color-mix(in srgb, white 80%, transparent);
     box-shadow: 0 14px 36px -12px rgb(92 58 46 / 0.35);
   }
+  [data-light] .glass {
+    background: color-mix(in srgb, var(--cream) 91%, transparent);
+    backdrop-filter: none;
+  }
+}
+
+/* Outside the layers on purpose, so it wins over the panels' own widths. */
+@media (max-height: 500px) and (min-aspect-ratio: 4/3) {
+  .docked { align-self: flex-end; width: 47%; max-height: calc(100% - 3.6rem); overflow-y: auto; overscroll-behavior: contain; }
 }

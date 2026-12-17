@@ -8,10 +8,11 @@
     "client"
   ],
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
     "dev": "concurrently -k -n client,server -c magenta,green \"npm run dev -w client\" \"npm run dev -w server\"",
+    "dev:phone": "concurrently -k -n client,server -c magenta,green \"npm run dev -w client -- --host\" \"npm run dev -w server\"",
     "build": "npm run build -w client",
     "start": "npm run start -w server",
     "typecheck": "npm run typecheck --workspaces",

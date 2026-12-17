@@ -39,7 +39,12 @@ export function FlagGrab({ flag }: { flag: FlagData }) {
           if (controls) controls.enabled = false;
           useGame.getState().startMove(flag.id);
         }}
-        onClick={(e) => { if (!busy()) e.stopPropagation(); }}
+        onClick={(e) => {
+          if (busy()) return;
+          e.stopPropagation();
+          // Fingers can't hover, so a tap on someone else's flag tells whose it is.
+          if (!mine) useGame.getState().select(selected ? null : flag.id);
+        }}
       >
         <boxGeometry args={[CLOTH.w, CLOTH.h, 0.12]} />
       </mesh>
@@ -51,11 +56,11 @@ export function FlagGrab({ flag }: { flag: FlagData }) {
           </div>
         </Html>
       )}
-      {hovered && !selected && !moving && (
+      {(mine ? hovered && !selected : hovered || selected) && !moving && (
         <Html center calculatePosition={labelPosition} position={[0, 0.42, 0]} zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
           <div className="glass flex items-center gap-2 rounded-full px-3 py-1 text-sm font-bold whitespace-nowrap">
             <span className="size-3 rounded-full" style={{ background: playerColors[flag.color] }} />
-            {mine ? 'Your flag' : `${owner?.name ?? 'A baker'}'s flag`}
+            {mine ? 'Your flag' : `${owner?.name || 'A baker'}'s flag`}
           </div>
         </Html>
       )}

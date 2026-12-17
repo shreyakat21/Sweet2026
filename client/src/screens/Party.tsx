@@ -16,7 +16,7 @@ const tints = [colors.strawberryDeep, '#e59a1c', colors.mintDeep, colors.lavende
 /** "Happy 2026!" bouncing in a letter at a time. */
 export function Banner() {
   return (
-    <h2 aria-label="Happy 2026!" className="font-display text-[clamp(2.9rem,min(13vw,15vh),7rem)] leading-none font-bold whitespace-nowrap">
+    <h2 aria-label="Happy 2026!" className="font-display text-[clamp(2.9rem,min(13vw,15vh),7rem)] leading-none font-bold whitespace-nowrap short:text-5xl">
       {[...'Happy 2026!'].map((letter, i) => (
         <motion.span
           key={i} aria-hidden className="inline-block whitespace-pre"
@@ -51,6 +51,7 @@ function Signature() {
 
 /** White blink of a camera flash. */
 export function CameraFlash({ shots }: { shots: number }) {
+  useEffect(() => { if (shots) sound.shutter(); }, [shots]);
   if (!shots) return null;
   return (
     <motion.div
@@ -106,7 +107,7 @@ export function PartyPanel() {
   return (
     <motion.section
       aria-label="Your finished cake"
-      className="glass pointer-events-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-[30px] p-4"
+      className="docked glass pointer-events-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-[30px] p-4"
       initial={{ y: 120, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: HUSH + 1.8, type: 'spring', stiffness: 200, damping: 22 }}
     >
       <CameraFlash shots={shots} />

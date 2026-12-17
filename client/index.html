@@ -6,10 +6,30 @@
     <meta name="theme-color" content="#ffdbe5" />
     <meta name="description" content="Bake a 3D cake of everything you did in 2026, together." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:title" content="Sweet 2026" />
+    <meta property="og:description" content="Bake a 3D cake of everything you did in 2026, together." />
     <title>Sweet 2026</title>
+    <style>
+      /* Shown until the game's own code arrives. */
+      body { margin: 0; background: #ffdbe5; }
+      .preheat { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; color: #5c3a2e; font: 700 18px 'Trebuchet MS', sans-serif; }
+      .preheat svg { width: 92px; animation: preheat 0.9s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+      @keyframes preheat { from { transform: scale(1.07, 0.9); } to { transform: translateY(-16px) scale(0.97, 1.04); } }
+      @media (prefers-reduced-motion: reduce) { .preheat svg { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="preheat" role="status">
+        <svg viewBox="0 0 100 78" aria-hidden="true">
+          <path d="M6 36a44 32 0 0 1 88 0c0 4-3 6-6 6H12c-3 0-6-2-6-6z" fill="#f8a3bd" />
+          <rect x="9" y="40" width="82" height="10" rx="5" fill="#fff8ee" />
+          <path d="M8 49h84c0 16-14 25-42 25S8 65 8 49z" fill="#ef7fa2" />
+        </svg>
+        Preheating the oven…
+      </div>
+      <noscript>Sweet 2026 needs JavaScript to bake.</noscript>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

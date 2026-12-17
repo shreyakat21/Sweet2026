@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import {
   applyAction, candleOut, clampAnchor, cleanName, MAX_FLAGS, MAX_NAME, MAX_TOPPINGS, newCake, openSpot, recordEdit, STEPS, undoLast,
-  type Anchor, type Bake, type BakeChange, type Cake, type CakeAction, type CandleStyle, type Edit, type Flag, type FlagAction, type Phase,
+  type Anchor, type Bake, type BakeChange, type Baker, type Cake, type CakeAction, type CandleStyle, type Edit, type Flag, type FlagAction, type Phase,
   type PhaseMove, type Player, type RoomInfo, type SavedCake, type Step, type Tier, type ToppingType,
 } from '@sweet/shared';
+import { readDraft, writeDraft } from '../lib/draft';
+import { newId } from '../lib/id';
 
 export type Screen = 'landing' | 'lobby' | 'build' | 'gallery';
 export { STEPS, type Step };
@@ -126,7 +128,9 @@ const NAME = 'sweet2026-name';
 const myName = (() => { try { return cleanName(localStorage.getItem(NAME) ?? ''); } catch { return ''; } })();
 /** The name stays empty until they sign the cake. */
 const solo: Player = { id: 'solo', name: myName, color: 'pink', ready: true, connected: true };
-const LANDING_MS = 430;
+/** How long toppings and tiers take to fall, and flags to poke in. */
+export const LANDING_MS = 430;
+export const PLANTING_MS = 200;
 
 /** Nothing picked up, picked out, or half written. */
 const emptyHands = {
@@ -135,11 +139,21 @@ const emptyHands = {
 
 const freshBake = () => ({
   ...emptyHands, cake: newCake(Math.floor(Math.random() * 1e6)), flags: [], history: [], step: 'plate' as const, reached: 0, tierPick: 'all' as const,
-  done: [], phase: 'build' as const, blows: {}, bakeId: crypto.randomUUID() as string, kept: null,
+  done: [], phase: 'build' as const, blows: {}, bakeId: newId(), kept: null,
 });
+
+/** A solo cake that was on the table before the page reloaded. */
+const draft = readDraft();
 
 /** A solo cake set aside while its baker visits a shared kitchen. */
 let aside: Pick<GameState, 'cake' | 'flags' | 'history' | 'step' | 'reached' | 'phase' | 'done' | 'bakeId' | 'kept' | 'candle'> | null = null;
+
+/** The solo player back in their spot, with any buddy who has since left still in the credits. */
+function seats(bakers: Baker[]): Pick<GameState, 'me' | 'players'> {
+  const was = bakers.find((b) => b.id === solo.id);
+  const me = { ...solo, color: was?.color ?? solo.color };
+  return { me, players: bakers.length ? bakers.map((b) => (b.id === solo.id ? me : { ...b, ready: true, connected: false })) : [me] };
+}
 
 const pickIn = (tierPick: number | 'all', cake: Cake): number | 'all' =>
   (typeof tierPick === 'number' && tierPick >= cake.tiers.length ? 'all' : tierPick);
@@ -182,8 +196,12 @@ export const useGame = create<GameState>((set, get) => {
   candle: 'numbers',
   together: false,
   blows: {},
-  bakeId: crypto.randomUUID(),
+  bakeId: newId(),
   kept: null,
+  ...(draft && {
+    cake: draft.cake, flags: draft.flags, candle: draft.candle, bakeId: draft.id, step: STEPS[draft.step]!, reached: draft.reached,
+    ...seats(draft.bakers),
+  }),
   viewing: null,
   room: null,
   undos: 0,
@@ -191,11 +209,11 @@ export const useGame = create<GameState>((set, get) => {
   goTo: (screen) => set({ screen, viewing: null }),
   startBaking: () => {
     // Coming back from the landing page picks up the cake in progress.
-    set((s) => ({ ...(!s.room && !s.history.length && !s.reached && freshBake()), screen: 'build' }));
+    set((s) => ({ ...(!s.room && !s.history.length && !s.reached && { ...freshBake(), players: [s.me] }), screen: 'build' }));
   },
   bakeAnother: () => {
     if (wire) wire.move('again');
-    else set({ ...freshBake(), screen: 'build' });
+    else set((s) => ({ ...freshBake(), players: [s.me], screen: 'build' }));
   },
   notAgain: () => wire?.move('not-again'),
   setStep: (step) => {
@@ -243,7 +261,7 @@ export const useGame = create<GameState>((set, get) => {
     if (!tool || cake.toppings.length >= MAX_TOPPINGS) return;
     dispatch({
       type: 'topping:add',
-      topping: { id: crypto.randomUUID(), type: tool, anchor, rotation, seed: draft.seed, addedBy: me.id },
+      topping: { id: newId(), type: tool, anchor, rotation, seed: draft.seed, addedBy: me.id },
     });
     set({ draft: newDraft() });
   },
@@ -277,7 +295,7 @@ export const useGame = create<GameState>((set, get) => {
   flagAction: (action) => {
     if (!commit(action)) return;
     if (!wire) set({ done: [] });
-    if (action.type === 'flag:add') setTimeout(get().wobble, 200);
+    if (action.type === 'flag:add') setTimeout(get().wobble, PLANTING_MS);
   },
   openCard: (id = null) => {
     if (id === null && get().flags.length >= MAX_FLAGS) return;
@@ -289,7 +307,7 @@ export const useGame = create<GameState>((set, get) => {
     if (!card) return;
     set({ card: null });
     if (card.id) flagAction({ type: 'flag:edit', id: card.id, text });
-    else set({ holding: { id: crypto.randomUUID(), text }, selected: null, focus: null });
+    else set({ holding: { id: newId(), text }, selected: null, focus: null });
   },
   plant: (anchor) => {
     const { holding, me, flagAction } = get();
@@ -342,7 +360,7 @@ export const useGame = create<GameState>((set, get) => {
 
   enterRoom: (you, room, undos, first) => {
     const s = get();
-    if (first && !s.room && s.history.length) {
+    if (first && !s.room && s.reached) {
       const { cake, flags, history, step, reached, phase, done, bakeId, kept, candle } = s;
       aside = { cake, flags, history, step, reached, phase, done, bakeId, kept, candle };
     }
@@ -375,7 +393,7 @@ export const useGame = create<GameState>((set, get) => {
     // My own changes already wobbled when I made them.
     if (by === me.id && kind !== 'undo') return;
     if (kind === 'tier:add' || kind === 'topping:add') setTimeout(wobble, LANDING_MS);
-    else if (kind === 'flag:add') setTimeout(wobble, 200);
+    else if (kind === 'flag:add') setTimeout(wobble, PLANTING_MS);
     else if (!kind.startsWith('flag:')) wobble();
   },
   showBake: ({ cake, flags }) => set((s) => (s.cake === cake && s.flags === flags ? s : { cake, flags })),
@@ -400,6 +418,20 @@ export const useGame = create<GameState>((set, get) => {
   }),
   };
 });
+
+// Keep the solo cake safe from a reload, or a phone closing the tab to save memory.
+let writing = 0;
+useGame.subscribe((s, was) => {
+  // A solo cake waits as it was while its baker visits a shared kitchen.
+  if (s.room || (s.cake === was.cake && s.flags === was.flags && s.step === was.step && s.screen === was.screen && s.candle === was.candle && !was.room)) return;
+  clearTimeout(writing);
+  writing = window.setTimeout(saveDraft, 250);
+});
+function saveDraft() {
+  const { room, cake, flags, candle, bakeId, players, step, reached, screen } = useGame.getState();
+  if (!room) writeDraft(reached ? { id: bakeId, cake, flags, candle, bakers: players, step: STEPS.indexOf(step), reached, baking: screen === 'build' } : null);
+}
+window.addEventListener('pagehide', saveDraft);
 
 /** True while the saved copy matches what's on the table. */
 export const useKept = (): boolean => useGame(({ kept, cake, flags, candle, players }) =>

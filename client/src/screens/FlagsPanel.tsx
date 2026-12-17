@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { MAX_FLAGS, playerColors } from '@sweet/shared';
+import { press } from '../lib/touch';
 import { useGame } from '../store/game';
 import { MacaronButton } from '../ui/MacaronButton';
 import { RoundButton } from '../ui/RoundButton';
@@ -15,7 +16,7 @@ export function FlagsPanel() {
   if (holding) {
     return (
       <motion.section className="glass pointer-events-auto flex items-center gap-4 self-center rounded-full py-2 pr-2 pl-6" initial={{ y: 40 }} animate={{ y: 0 }}>
-        <p className="font-bold">Click the cake to plant your flag</p>
+        <p className="font-bold">{press} the cake to plant your flag</p>
         <MacaronButton size="sm" tone="lavender" onClick={putDown}>Cancel</MacaronButton>
       </motion.section>
     );
@@ -24,14 +25,14 @@ export function FlagsPanel() {
   return (
     <motion.section
       aria-label="Flags"
-      className="glass pointer-events-auto flex max-h-[46vh] w-full flex-col gap-3 rounded-[30px] p-4 lg:max-h-[calc(100%-4.5rem)] lg:w-80 lg:self-end"
+      className="docked glass pointer-events-auto flex max-h-[46vh] w-full flex-col gap-3 rounded-[30px] p-4 lg:max-h-[calc(100%-4.5rem)] lg:w-80 lg:self-end"
       initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} transition={{ type: 'spring', stiffness: 240, damping: 24 }}
     >
       <div className="flex items-baseline justify-between">
         <h2 className="font-display text-2xl font-semibold">2026 flags</h2>
         <span className="text-sm font-bold text-cocoa-soft tabular-nums">{flags.length} of {MAX_FLAGS}</span>
       </div>
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 short:flex-none short:overflow-visible">
         {flags.length === 0 && (
           <p className="py-3 text-center text-cocoa-soft">No flags yet. Big or small, what are you proud of this year?</p>
         )}

@@ -5,6 +5,7 @@ import {
   type DripType, type Flavor, type FrostingColor, type FrostingStyle, type Plate, type Shape, type Tier, type ToppingType,
 } from '@sweet/shared';
 import { toppingDefs } from '../cake/toppings';
+import { press, touch } from '../lib/touch';
 import { toppingThumbs } from '../lib/toppingThumbs';
 import { useGame, type Step } from '../store/game';
 import { OptionCard, Options } from '../ui/OptionCard';
@@ -54,7 +55,7 @@ function PlateStep() {
   const plate = useGame((s) => s.cake.plate);
   const dispatch = useGame((s) => s.dispatch);
   return (
-    <Options label="Cake stand" columns="grid-cols-4">
+    <Options label="Cake stand" columns="grid-cols-4 short:grid-cols-2">
       {PLATES.map((p) => (
         <OptionCard key={p} label={plateNames[p]} selected={plate === p} onSelect={() => dispatch({ type: 'plate', plate: p })}>
           <PlateIcon type={p} />
@@ -108,7 +109,7 @@ function TiersStep() {
         </div>
         <TierPicker />
       </div>
-      <Options label="Sponge flavor" columns="grid-cols-3 sm:grid-cols-6">
+      <Options label="Sponge flavor" columns="grid-cols-3 sm:grid-cols-6 short:grid-cols-3">
         {FLAVORS.map((f) => (
           <OptionCard key={f} label={flavorNames[f]} selected={flavor === f} onSelect={() => setTier({ flavor: f })}>
             <TierIcon flavor={f} frosting="naked" frostingColor="snow" drip="none" />
@@ -201,17 +202,17 @@ function ToppingsStep() {
   const full = count >= MAX_TOPPINGS;
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-9">
+      <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-9 short:grid-cols-5">
         {TOPPINGS.map((t) => <ToppingTile key={t} type={t} thumb={thumbs[t]} disabled={full} />)}
       </div>
       <p className="text-center text-sm font-bold text-cocoa-soft" aria-live="polite">
         {full
           ? `That's all ${MAX_TOPPINGS} toppings. Remove one to add another.`
           : tool
-            ? 'Click the cake to add it. Click the topping again to put it away.'
+            ? `${press} the cake to add it. ${press} the topping again to put it away.`
             : count
-              ? 'Drag a topping on the cake to move it, or click it to turn or remove it.'
-              : 'Pick a topping, then click the cake, or drag it straight on.'}
+              ? `Drag a topping on the cake to move it, or ${press.toLowerCase()} it to turn or remove it.`
+              : `Pick a topping, then ${press.toLowerCase()} the cake${touch ? '.' : ', or drag it straight on.'}`}
         {count > 0 && !full && <span className="ml-2 whitespace-nowrap tabular-nums">{count} of {MAX_TOPPINGS}</span>}
       </p>
     </div>

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { cleanCode, CODE_LENGTH, MAX_NAME, playerColors, type PlayerColor, type RoomPlayer } from '@sweet/shared';
-import { createRoom, inviteLink, invitedTo, joinRoom, leaveRoom, setColor, setReady, useLink } from '../net/room';
+import { createRoom, inviteLink, invitedTo, joinRoom, leaveRoom, setColor, setReady, stopAsking, useLink, wakeServer } from '../net/room';
+import { touch } from '../lib/touch';
 import { useGame } from '../store/game';
 import { BakerFace } from '../ui/BakerFace';
 import { Chip } from '../ui/Chip';
 import { MacaronButton } from '../ui/MacaronButton';
+import { MuteButton } from '../ui/MuteButton';
 import { RoundButton } from '../ui/RoundButton';
 
 const field = 'rounded-2xl border-[3px] border-white bg-white/80 text-center font-display font-semibold outline-none placeholder:font-normal placeholder:text-cocoa-soft/55 focus:border-strawberry';
@@ -19,6 +21,10 @@ function Door() {
   const name = me.name.trim();
   const busy = status !== 'off';
   const whole = code.length === CODE_LENGTH;
+  useEffect(() => {
+    wakeServer();
+    return stopAsking;
+  }, []);
   const enter = (go: () => Promise<void>) => {
     setMissing(!name);
     if (name) void go();
@@ -45,7 +51,7 @@ function Door() {
         <MacaronButton submit size="sm" tone="mint" disabled={!whole || busy}>Join</MacaronButton>
       </form>
       <p role="status" className="min-h-5 max-w-80 text-center text-sm font-bold text-strawberry-deep">
-        {missing ? 'Add your name first, so your buddy knows who you are.' : busy ? 'Opening the kitchen…' : notice}
+        {missing ? 'Add your name first, so your buddy knows who you are.' : busy ? notice ?? 'Opening the kitchen…' : notice}
       </p>
       <Chip onClick={startBaking}>Play solo</Chip>
     </>
@@ -87,6 +93,17 @@ function Seat({ player, mine, taken }: { player: RoomPlayer | undefined; mine: b
   );
 }
 
+/** Copies without the clipboard API, which browsers only offer on https and localhost. */
+function oldCopy(text: string): boolean {
+  const box = document.createElement('textarea');
+  box.value = text;
+  document.body.append(box);
+  box.select();
+  const worked = document.execCommand('copy');
+  box.remove();
+  return worked;
+}
+
 /** The room code on four cookies, with both seats underneath. */
 function Kitchen() {
   const { room, me } = useGame();
@@ -101,8 +118,14 @@ function Kitchen() {
   const mine = players.find((p) => p.id === me.id)!;
   const buddy = players.find((p) => p.id !== me.id);
   const copy = (what: 'code' | 'link') => {
+    const text = what === 'code' ? code : inviteLink(code);
     // Copying can be blocked; the code is on screen to read out either way.
-    navigator.clipboard?.writeText(what === 'code' ? code : inviteLink(code)).then(() => setCopied(what), () => setCopied(null));
+    const copied = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'));
+    copied.catch(() => { if (!oldCopy(text)) throw new Error('blocked'); }).then(() => setCopied(what), () => setCopied(null));
+  };
+  const share = () => {
+    // Closing the share sheet counts as a failure too, and needs no reply.
+    navigator.share({ title: 'Sweet 2026', text: `Come bake a cake with me! The code is ${code}.`, url: inviteLink(code) }).catch(() => {});
   };
   return (
     <>
@@ -118,7 +141,9 @@ function Kitchen() {
       </p>
       <div className="flex gap-2">
         <Chip onClick={() => copy('code')}>{copied === 'code' ? 'Copied ♥' : 'Copy code'}</Chip>
-        <Chip onClick={() => copy('link')}>{copied === 'link' ? 'Copied ♥' : 'Copy invite link'}</Chip>
+        {touch && 'share' in navigator
+          ? <Chip onClick={share}>Share invite link</Chip>
+          : <Chip onClick={() => copy('link')}>{copied === 'link' ? 'Copied ♥' : 'Copy invite link'}</Chip>}
       </div>
       <ul className="flex w-full gap-3">
         <Seat player={players[0]} mine={players[0]?.id === me.id} taken={buddy?.color} />
@@ -138,14 +163,15 @@ export function Lobby() {
   const inside = useGame((s) => s.room !== null);
   return (
     <motion.main
-      className="pointer-events-none absolute inset-0 flex flex-col justify-end gap-3 overflow-y-auto p-3 sm:p-5 lg:items-start lg:justify-center lg:pl-[7vw]"
+      className="pointer-events-none absolute inset-0 flex flex-col justify-end-safe gap-3 overflow-y-auto p-3 sm:p-5 lg:items-start lg:justify-center-safe lg:pl-[7vw]"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.2 } }}
     >
       <span className="pointer-events-auto absolute top-3 left-3 sm:top-5 sm:left-5"><RoundButton big label="Home" icon="home" onClick={() => goTo('landing')} /></span>
+      <span className="pointer-events-auto absolute top-3 right-3 sm:top-5 sm:right-5"><MuteButton /></span>
       <AnimatePresence mode="wait" initial={false}>
         <motion.section
           key={inside ? 'kitchen' : 'door'} aria-labelledby="lobby-title"
-          className="glass pointer-events-auto mx-auto flex w-full max-w-md flex-col items-center gap-4 rounded-[36px] p-5 sm:p-7 lg:mx-0"
+          className="glass pointer-events-auto mx-auto flex w-full max-w-md shrink-0 short:mx-0 short:ml-14 flex-col items-center gap-4 rounded-[36px] p-5 sm:p-7 lg:mx-0"
           initial={{ y: 40, opacity: 0, scale: 0.96 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}
           transition={{ type: 'spring', stiffness: 260, damping: 22 }}
         >

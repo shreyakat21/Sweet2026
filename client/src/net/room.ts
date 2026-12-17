@@ -7,7 +7,9 @@ import {
 import { setWire, useGame, type Wire } from '../store/game';
 
 /** Same address as the page unless the server lives somewhere else. */
-const SERVER = import.meta.env.VITE_SERVER_URL as string | undefined;
+const SERVER = (import.meta.env.VITE_SERVER_URL as string | undefined) || undefined;
+/** False on a files-only host that hasn't been given a game server, where only solo baking works. */
+export const canShare = SERVER !== undefined || import.meta.env.VITE_FILES_ONLY !== 'true';
 const SEAT = 'sweet2026-seat';
 
 interface Link {
@@ -25,6 +27,9 @@ const reasons: Record<SeatError, string> = {
   'slow-down': 'That was a lot of tries. Wait a few seconds, then try again.',
   busy: 'The bakery is packed right now. Try again in a minute.',
 };
+const WAKING = 'Waking up the bakery. This can take a minute…';
+/** Free hosts put a quiet server to sleep, and it needs most of a minute to come back. */
+const PATIENCE_MS = SERVER ? 75_000 : 8000;
 const UNREACHABLE = "We can't reach the bakery right now. Check your internet, or play solo.";
 
 // Kept per tab, so two tabs can be two players and a reload takes the same seat back.
@@ -157,15 +162,33 @@ function open(): Socket<ServerEvents, ClientEvents> {
   return s;
 }
 
+/** Goes up with each request, so one that was given up on can't seat anybody later. */
+let asking = 0;
+
+/** Stop waiting for a seat, for players who picked something else meanwhile. */
+export function stopAsking(): void {
+  if (useLink.getState().status !== 'connecting') return;
+  asking++;
+  socket?.disconnect();
+  useLink.setState({ status: 'off', notice: null });
+}
+
+/** Nudge a sleeping server awake while the player is still typing their name. */
+export function wakeServer(): void {
+  if (SERVER) fetch(new URL('/health', SERVER), { mode: 'no-cors' }).catch(() => { /* asking for a seat will say what's wrong */ });
+}
+
 /** Connect if needed, then ask for a seat. */
 async function request(ask: (s: Socket<ServerEvents, ClientEvents>, reply: (late: Error | null, r?: SeatReply) => void) => void) {
   if (useLink.getState().status === 'connecting') return;
   useLink.setState({ status: 'connecting', notice: null });
+  const me = ++asking;
+  const slow = setTimeout(() => { if (asking === me) useLink.setState({ notice: WAKING }); }, 5000);
   const s = open();
   try {
     if (!s.connected) {
       await new Promise<void>((done, fail) => {
-        const timer = setTimeout(() => fail(new Error('timed out')), 8000);
+        const timer = setTimeout(() => finish(() => fail(new Error('timed out'))), PATIENCE_MS);
         const finish = (then: () => void) => {
           clearTimeout(timer);
           s.off('connect', good);
@@ -173,19 +196,24 @@ async function request(ask: (s: Socket<ServerEvents, ClientEvents>, reply: (late
           then();
         };
         const good = () => finish(done);
-        const bad = (e: Error) => finish(() => fail(e));
+        // A server that's waking up refuses a few times first.
+        const bad = (e: Error) => { if (!SERVER || !navigator.onLine) finish(() => fail(e)); };
         s.on('connect', good);
         s.on('connect_error', bad);
         s.connect();
       });
     }
     const reply = await new Promise<SeatReply>((done, fail) => ask(s, (late, r) => (late || !r ? fail(late ?? new Error('no reply')) : done(r))));
+    if (asking !== me) return;
     if (reply.ok) takeSeat(reply);
     else useLink.setState({ status: 'off', notice: reasons[reply.error] });
   } catch (e) {
+    if (asking !== me) return;
     console.warn('No seat:', e);
     s.disconnect();
     useLink.setState({ status: 'off', notice: UNREACHABLE });
+  } finally {
+    clearTimeout(slow);
   }
 }
 
@@ -215,13 +243,14 @@ export function pointAt(anchor: Anchor | null): void {
   else later = window.setTimeout(go, wait);
 }
 
-/** Take the same seat back after a reload. */
-export function returnToSeat(): void {
+/** Take the same seat back after a reload. True when there was one. */
+export function returnToSeat(): boolean {
   const seat = keptSeat();
-  if (!seat || mine) return;
+  if (!seat || mine) return mine !== null;
   mine = seat;
   useLink.setState({ status: 'lost', notice: null });
   open().connect();
+  return true;
 }
 
 /** Room code from an invite link, kept after the # so it's never sent to a web server. */

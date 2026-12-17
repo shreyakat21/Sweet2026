@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { io, type Socket } from 'socket.io-client';
 import type { BakeChange, ClientEvents, RoomInfo, Seat, SeatReply, ServerEvents } from '@sweet/shared';
-import { startGame } from '../src/server';
+import { parseOrigins, startGame } from '../src/server';
 
 type Client = Socket<ServerEvents, ClientEvents>;
 const http = createServer();
@@ -130,4 +130,8 @@ test('pointers reach the other player only', async () => {
   a.on('pointer', () => assert.fail('my own pointer came back'));
   a.emit('pointer', anchor);
   assert.deepEqual(await seen, { by: seatA.you, anchor });
+});
+
+test('allowed addresses can be pasted with spaces, slashes, and paths', () => {
+  assert.deepEqual(parseOrigins(' https://a.example/ ,https://b.example/Sweet2026/,, '), ['https://a.example', 'https://b.example']);
 });
