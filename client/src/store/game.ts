@@ -1,12 +1,12 @@
 import { create } from 'zustand';
 import {
-  applyCakeAction, clampAnchor, MAX_TOPPINGS, newCake, recordEdit, undoLast,
-  type Anchor, type Cake, type CakeAction, type CakeEdit, type Player, type Tier, type ToppingType,
+  applyCakeAction, applyFlagAction, clampAnchor, MAX_FLAGS, MAX_TOPPINGS, newCake, openSpot, recordEdit, settleFlags, undoLast,
+  type Anchor, type Bake, type Cake, type CakeAction, type Edit, type Flag, type FlagAction, type Player, type Tier, type ToppingType,
 } from '@sweet/shared';
 
 export type Screen = 'landing' | 'build' | 'gallery';
 
-export const STEPS = ['plate', 'shape', 'tiers', 'frosting', 'drip', 'toppings'] as const;
+export const STEPS = ['plate', 'shape', 'tiers', 'frosting', 'drip', 'toppings', 'flags'] as const;
 export type Step = (typeof STEPS)[number];
 
 /** Look of the next topping, fixed ahead of time so the preview matches what lands. */
@@ -20,7 +20,8 @@ interface GameState {
   me: Player;
   players: Player[];
   cake: Cake;
-  history: CakeEdit[];
+  flags: Flag[];
+  history: Edit[];
   step: Step;
   /** Furthest step visited, so the cake stays hidden until there is one. */
   reached: number;
@@ -35,6 +36,14 @@ interface GameState {
   hovered: string | null;
   moving: { id: string; anchor: Anchor } | null;
   beat: number;
+  /** The writing card: closed, a new flag, or an existing flag being reworded. */
+  card: { id: string | null } | null;
+  /** A written flag waiting to be planted. */
+  holding: { id: string; text: string } | null;
+  /** Flag the camera is looking at. */
+  focus: string | null;
+  /** Players who have said the cake is finished. */
+  done: string[];
 
   goTo: (screen: Screen) => void;
   startBaking: () => void;
@@ -53,6 +62,14 @@ interface GameState {
   moveTo: (anchor: Anchor) => void;
   endMove: () => void;
   wobble: () => void;
+  flagAction: (action: FlagAction) => void;
+  openCard: (id?: string | null) => void;
+  closeCard: () => void;
+  submitCard: (text: string) => void;
+  plant: (anchor: Anchor) => void;
+  putDown: () => void;
+  lookAt: (id: string | null) => void;
+  setDone: (done: boolean) => void;
 }
 
 const newDraft = (): Draft => ({ seed: Math.floor(Math.random() * 1e6), rotation: Math.random() * Math.PI * 2 });
@@ -64,6 +81,7 @@ export const useGame = create<GameState>((set, get) => ({
   me: solo,
   players: [solo],
   cake: newCake(1),
+  flags: [],
   history: [],
   step: 'plate',
   reached: 0,
@@ -76,25 +94,31 @@ export const useGame = create<GameState>((set, get) => ({
   hovered: null,
   moving: null,
   beat: 0,
+  card: null,
+  holding: null,
+  focus: null,
+  done: [],
 
   goTo: (screen) => set({ screen }),
   startBaking: () => {
     // Coming back from the landing page picks up the cake in progress.
-    if (!get().history.length) set({ cake: newCake(Math.floor(Math.random() * 1e6)), step: 'plate', reached: 0 });
+    if (!get().history.length) set({ cake: newCake(Math.floor(Math.random() * 1e6)), flags: [], step: 'plate', reached: 0 });
     set({ screen: 'build' });
   },
   setStep: (step) => set((s) => ({
     step, reached: Math.max(s.reached, STEPS.indexOf(step)), tool: null, ghost: null, selected: null, hovered: null, moving: null,
+    card: null, holding: null, focus: null, done: [],
   })),
   pickTier: (tierPick) => set({ tierPick }),
 
   dispatch: (action) => {
-    const { cake, history, me, tierPick } = get();
+    const { cake, flags, history, me, tierPick } = get();
     const next = applyCakeAction(cake, action);
     if (next === cake) return;
+    const after: Bake = { cake: next, flags: settleFlags(next, flags) };
     set({
-      cake: next,
-      history: [...history, recordEdit(me.id, cake, next)].slice(-400),
+      ...after,
+      history: [...history, recordEdit(me.id, { cake, flags }, after)].slice(-400),
       tierPick: typeof tierPick === 'number' && tierPick >= next.tiers.length ? 'all' : tierPick,
     });
     const falls = action.type === 'tier:add' || action.type === 'topping:add';
@@ -106,12 +130,15 @@ export const useGame = create<GameState>((set, get) => ({
     dispatch({ type: 'tier:set', tiers: tierPick === 'all' ? cake.tiers.map((_, i) => i) : [tierPick], patch });
   },
   undo: () => {
-    const { cake, history, me, tierPick, selected } = get();
-    const result = undoLast(cake, history, me.id);
+    const { cake, flags, history, me, tierPick, selected, focus } = get();
+    const result = undoLast({ cake, flags }, history, me.id);
+    const exists = (id: string | null) => [...result.cake.toppings, ...result.flags].some((x) => x.id === id);
     set({
       ...result,
       tierPick: typeof tierPick === 'number' && tierPick >= result.cake.tiers.length ? 'all' : tierPick,
-      selected: result.cake.toppings.some((t) => t.id === selected) ? selected : null,
+      selected: exists(selected) ? selected : null,
+      focus: exists(focus) ? focus : null,
+      done: [],
       hovered: null,
     });
     if (result.cake !== cake) get().wobble();
@@ -133,24 +160,67 @@ export const useGame = create<GameState>((set, get) => ({
   select: (selected) => set({ selected }),
   hover: (hovered) => set({ hovered }),
   startMove: (id) => {
-    const topping = get().cake.toppings.find((t) => t.id === id);
-    if (topping) set({ selected: id, hovered: null, moving: { id, anchor: topping.anchor } });
+    const { cake, flags } = get();
+    const item = [...cake.toppings, ...flags].find((t) => t.id === id);
+    if (item) set({ selected: id, hovered: null, moving: { id, anchor: item.anchor } });
   },
   moveTo: (anchor) => {
-    const { moving, cake } = get();
-    if (moving) set({ moving: { ...moving, anchor: clampAnchor(cake.tiers.length, anchor) } });
+    const { moving, cake, flags } = get();
+    if (!moving) return;
+    const others = flags.filter((f) => f.id !== moving.id).map((f) => f.anchor);
+    const isFlag = others.length < flags.length;
+    set({ moving: { ...moving, anchor: isFlag ? openSpot(cake, others, anchor) : clampAnchor(cake.tiers.length, anchor) } });
   },
   endMove: () => {
-    const { moving, cake, dispatch } = get();
+    const { moving, cake, flags, dispatch, flagAction } = get();
     if (!moving) return;
     set({ moving: null });
-    const before = cake.toppings.find((t) => t.id === moving.id)?.anchor;
-    if (before && before !== moving.anchor) dispatch({ type: 'topping:update', id: moving.id, anchor: moving.anchor });
+    const { id, anchor } = moving;
+    const topping = cake.toppings.find((t) => t.id === id);
+    const flag = flags.find((f) => f.id === id);
+    if (topping && topping.anchor !== anchor) dispatch({ type: 'topping:update', id, anchor });
+    if (flag && flag.anchor !== anchor) flagAction({ type: 'flag:move', id, anchor });
   },
   wobble: () => set((s) => ({ beat: s.beat + 1 })),
+
+  flagAction: (action) => {
+    const { cake, flags, history, me } = get();
+    const next = applyFlagAction(cake, flags, action, me.id);
+    if (next === flags) return;
+    set({ flags: next, done: [], history: [...history, recordEdit(me.id, { cake, flags }, { cake, flags: next })].slice(-400) });
+    if (action.type === 'flag:add') setTimeout(get().wobble, 200);
+  },
+  openCard: (id = null) => {
+    if (id === null && get().flags.length >= MAX_FLAGS) return;
+    set({ card: { id }, holding: null, ghost: null, hovered: null, selected: id, focus: id });
+  },
+  closeCard: () => set({ card: null }),
+  submitCard: (text) => {
+    const { card, flagAction } = get();
+    if (!card) return;
+    set({ card: null });
+    if (card.id) flagAction({ type: 'flag:edit', id: card.id, text });
+    else set({ holding: { id: crypto.randomUUID(), text }, selected: null, focus: null });
+  },
+  plant: (anchor) => {
+    const { holding, me, flagAction } = get();
+    if (!holding) return;
+    set({ holding: null, ghost: null });
+    flagAction({ type: 'flag:add', flag: { ...holding, playerId: me.id, color: me.color, anchor } });
+  },
+  putDown: () => set({ holding: null, ghost: null }),
+  lookAt: (focus) => set({ focus, selected: focus }),
+  setDone: (finished) => set((s) => ({
+    done: finished ? [...new Set([...s.done, s.me.id])] : s.done.filter((id) => id !== s.me.id),
+    selected: null, hovered: null, focus: null, holding: null, ghost: null, card: null,
+  })),
 }));
 
 /** Who to credit for something on the cake. */
 export function useOwner(id: string | undefined): Player | undefined {
   return useGame((s) => s.players.find((p) => p.id === id));
 }
+
+/** True once every connected player has said the cake is finished. */
+export const allDone = (s: Pick<GameState, 'players' | 'done'>): boolean =>
+  s.players.filter((p) => p.connected).every((p) => s.done.includes(p.id));

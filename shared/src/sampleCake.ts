@@ -1,4 +1,4 @@
-import type { Anchor, Cake, Topping, ToppingType } from './types';
+import type { Anchor, Cake, Flag, Topping, ToppingType } from './types';
 
 let n = 0;
 const top = (type: ToppingType, tier: number, u: number, v: number, rotation = 0): Topping =>
@@ -31,3 +31,13 @@ export const sampleCake: Cake = {
     ...ring(5, 0.2, (u, i) => make('sprinkles', { tier: 1, face: 'side', u, v: 0.22 }, i)),
   ],
 };
+
+const ledge = (id: string, text: string, color: Flag['color'], u: number): Flag => ({
+  id, text, color, playerId: 'bakery', anchor: { tier: 0, face: 'top', u, v: 0.9 },
+});
+
+export const sampleFlags: Flag[] = [
+  ledge('sample-flag-1', 'Ran my first 10K', 'pink', 0.12),
+  ledge('sample-flag-2', 'Learned to bake bread', 'mint', 0.46),
+  ledge('sample-flag-3', 'Made a new friend', 'pink', 0.8),
+];

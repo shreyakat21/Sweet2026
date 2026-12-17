@@ -4,4 +4,5 @@ export * from './constants';
 export * from './random';
 export * from './surface';
 export * from './sampleCake';
+export * from './flagActions';
 export * from './cakeActions';

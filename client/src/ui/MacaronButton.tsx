@@ -9,25 +9,30 @@ const tones = {
 
 interface Props {
   children: ReactNode;
-  onClick: () => void;
+  onClick?: () => void;
+  submit?: boolean;
+  disabled?: boolean;
   tone?: keyof typeof tones;
   size?: 'lg' | 'md' | 'sm';
 }
 
 /** Two macaron shells with cream between them. Pressing squashes the filling. */
-export function MacaronButton({ children, onClick, tone = 'pink', size = 'lg' }: Props) {
+export function MacaronButton({ children, onClick, submit, disabled, tone = 'pink', size = 'lg' }: Props) {
   const { top, edge } = tones[tone];
   const lg = size === 'lg';
-  const box = { lg: 'h-[92px] w-64 text-2xl', md: 'h-[70px] w-44 text-lg', sm: 'h-[54px] w-24 shrink-0 text-base' }[size];
+  const box = { lg: 'h-[92px] w-64 text-2xl', md: 'h-[70px] w-44 text-lg', sm: 'h-[54px] min-w-24 shrink-0 px-4 text-base' }[size];
   const foot = {
     backgroundImage: `radial-gradient(circle at 5px 4px, ${edge} 5px, transparent 5.5px)`,
     backgroundSize: '10px 9px',
   };
   return (
     <motion.button
-      type="button" onClick={onClick} initial="rest" animate="rest" whileHover="hover" whileTap="press"
-      className={`relative block font-display font-semibold text-cocoa select-none ${box}`}
+      type={submit ? 'submit' : 'button'} onClick={onClick} disabled={disabled}
+      initial="rest" animate="rest" whileHover="hover" whileTap="press"
+      className={`relative block font-display font-semibold text-cocoa transition-opacity select-none disabled:pointer-events-none disabled:opacity-45 ${box}`}
     >
+      {/* Holds the button open to the width of its words. */}
+      {size === 'sm' && <span className="invisible block whitespace-nowrap" aria-hidden>{children}</span>}
       <motion.span
         className="absolute inset-x-3 -bottom-2 h-5 rounded-full bg-cocoa/25 blur-md"
         variants={{ rest: { scaleX: 1 }, hover: { scaleX: 0.94 }, press: { scaleX: 1.04 } }}
@@ -41,7 +46,7 @@ export function MacaronButton({ children, onClick, tone = 'pink', size = 'lg' }:
         transition={{ type: 'spring', stiffness: 520, damping: 16 }}
       >
         <span className="absolute inset-x-2 -bottom-[5px] h-[9px]" style={foot} />
-        <span className="relative">{children}</span>
+        <span className="relative whitespace-nowrap">{children}</span>
       </motion.span>
     </motion.button>
   );

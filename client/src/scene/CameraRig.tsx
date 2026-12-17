@@ -12,24 +12,39 @@ export interface CameraView {
   spin?: boolean;
   /** Angle down from straight overhead, in radians. */
   polar?: number;
+  /** Moves in on one spot, seen from the given angle around the cake. Null keeps the current angle. */
+  focus?: { x: number; y: number; z: number; azimuth: number | null } | null;
 }
 
 export const FOV = 30;
 const { ACTION } = CameraControlsImpl;
 
 /** Orbit around the cake within limits, gliding to a new view when it changes. */
-export function CameraRig({ height, distance, shift = [0, 0], spin = false, polar = 1.36 }: CameraView) {
+export function CameraRig({ height, distance, shift = [0, 0], spin = false, polar = 1.36, focus = null }: CameraView) {
   const controls = useRef<CameraControls>(null);
   const held = useRef(false);
   const started = useRef(false);
+  const focused = useRef(false);
   const aspect = useThree((s) => s.size.width / s.size.height);
   // Back away on narrow screens so the cake still fits.
   const reach = distance * Math.max(1, 1.02 / aspect);
   const [sx, sy] = shift;
 
+  const key = focus && `${focus.x},${focus.y},${focus.z},${focus.azimuth}`;
   useEffect(() => {
     const c = controls.current;
     if (!c) return;
+    if (focus) {
+      c.normalizeRotations();
+      const now = c.azimuthAngle;
+      // Swing around whichever way is shorter.
+      const turn = focus.azimuth === null ? 0 : Math.atan2(Math.sin(focus.azimuth - now), Math.cos(focus.azimuth - now));
+      void c.rotateTo(now + turn, 1.3, true);
+      void c.moveTo(focus.x, focus.y, focus.z, true);
+      void c.dollyTo(reach * 0.62, true);
+      focused.current = true;
+      return;
+    }
     const animate = started.current;
     started.current = true;
     c.minDistance = reach * 0.6;
@@ -38,13 +53,14 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
     void c.moveTo(0, height, 0, animate);
     void c.dollyTo(reach, animate);
     void c.rotatePolarTo(polar, animate);
-    if (!spin) {
+    if (!spin && !focused.current) {
       // Come around to the front by the shorter way.
       c.normalizeRotations();
       void c.rotateAzimuthTo(0, animate);
     }
+    focused.current = false;
     void c.setFocalOffset(-sx * viewHeight * aspect, sy * viewHeight, 0, animate);
-  }, [height, reach, sx, sy, aspect, polar, spin]);
+  }, [height, reach, sx, sy, aspect, polar, spin, key]);
 
   useFrame((_, delta) => {
     const c = controls.current;

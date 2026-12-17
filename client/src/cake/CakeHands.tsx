@@ -3,9 +3,11 @@ import { Html } from '@react-three/drei';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import type CameraControls from 'camera-controls';
 import * as THREE from 'three';
-import { anchorFromPoint, playerColors, tierBase, type Anchor, type Topping } from '@sweet/shared';
+import { anchorFromPoint, openSpot, playerColors, tierBase, type Anchor, type Topping } from '@sweet/shared';
 import { useGame, useOwner } from '../store/game';
 import { RoundButton } from '../ui/RoundButton';
+import { HeldFlag } from '../flags/FlagHands';
+import { labelPosition } from './labelPosition';
 import { placeOn } from './placement';
 import { hitGeometry } from './tierGeometry';
 import { ToppingModel } from './ToppingModel';
@@ -13,16 +15,6 @@ import { toppingDefs } from './toppings';
 
 const TAP = 6; // pixels a click may travel before it counts as turning the cake
 const ring = new THREE.RingGeometry(0.2, 0.235, 40).rotateX(-Math.PI / 2);
-
-const HEADER = 104; // keeps floating labels clear of the step bar, in pixels
-
-/** Screen position for a floating label, kept inside the visible area. */
-function labelPosition(el: THREE.Object3D, camera: THREE.Camera, size: { width: number; height: number }): [number, number] {
-  const p = new THREE.Vector3().setFromMatrixPosition(el.matrixWorld).project(camera);
-  const x = ((p.x + 1) / 2) * size.width;
-  const y = ((1 - p.y) / 2) * size.height;
-  return [THREE.MathUtils.clamp(x, 90, size.width - 90), Math.max(y, HEADER)];
-}
 
 /** Upright items face whoever is placing them; others get a random turn. */
 function draftRotation(anchor: Anchor, controls: CameraControls | null): number {
@@ -46,6 +38,7 @@ function Surfaces() {
     e.stopPropagation(); // nothing behind the cake should react
     const s = useGame.getState();
     if (s.moving) s.moveTo(locate(e, tier));
+    else if (s.holding && e.buttons === 0) s.setGhost(openSpot(s.cake, s.flags.map((f) => f.anchor), locate(e, tier)));
     else if (s.tool && (s.toolDrag || e.buttons === 0)) s.setGhost(locate(e, tier));
     else if (s.ghost) s.setGhost(null);
   };
@@ -54,6 +47,11 @@ function Surfaces() {
     if (e.delta > TAP) return;
     const s = useGame.getState();
     if (s.step === 'tiers' || s.step === 'frosting' || s.step === 'drip') s.pickTier(tier);
+    if (s.step === 'flags') {
+      if (s.holding) s.plant(locate(e, tier));
+      else s.lookAt(null);
+      return;
+    }
     if (s.step !== 'toppings') return;
     if (!s.tool) return s.select(null);
     const anchor = locate(e, tier);
@@ -197,7 +195,7 @@ function SelectedTools({ topping }: { topping: Topping }) {
 export function CakeHands() {
   const step = useGame((s) => s.step);
   const toppings = useGame((s) => s.cake.toppings);
-  const { hovered, selected, moving, tool } = useGame();
+  const { hovered, selected, moving, tool, holding } = useGame();
   const controls = useThree((s) => s.controls) as CameraControls | null;
   const canvas = useThree((s) => s.gl.domElement);
 
@@ -215,9 +213,9 @@ export function CakeHands() {
   }, [controls]);
 
   useEffect(() => {
-    canvas.style.cursor = moving ? 'grabbing' : tool ? 'copy' : hovered ? 'grab' : '';
+    canvas.style.cursor = moving ? 'grabbing' : tool || holding ? 'copy' : hovered ? 'grab' : '';
     return () => { canvas.style.cursor = ''; };
-  }, [canvas, moving, tool, hovered]);
+  }, [canvas, moving, tool, holding, hovered]);
 
   const editing = step === 'toppings';
   const picked = toppings.find((t) => t.id === selected);
@@ -225,6 +223,7 @@ export function CakeHands() {
   return (
     <>
       <Surfaces />
+      {step === 'flags' && <HeldFlag />}
       {editing && (
         <>
           {toppings.map((t) => <Grab key={t.id} topping={t} />)}

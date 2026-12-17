@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { STEPS, useGame, type Step } from '../store/game';
 
 const names: Record<Step, string> = {
-  plate: 'Stand', shape: 'Shape', tiers: 'Tiers', frosting: 'Frosting', drip: 'Drip', toppings: 'Toppings',
+  plate: 'Stand', shape: 'Shape', tiers: 'Tiers', frosting: 'Frosting', drip: 'Drip', toppings: 'Toppings', flags: 'Flags',
 };
 
 /** Progress through the recipe. Any step already visited can be reopened. */
@@ -24,7 +24,7 @@ export function StepBar() {
               <motion.button
                 type="button" disabled={!open} onClick={() => setStep(s)} aria-label={names[s]} aria-current={s === step ? 'step' : undefined}
                 whileTap={{ scaleY: 0.85 }}
-                className={`flex h-8 items-center gap-1.5 rounded-full px-[7px] font-display sm:px-2.5 text-sm font-semibold transition-colors ${
+                className={`flex h-8 items-center gap-1.5 rounded-full px-[5px] font-display sm:px-2.5 text-sm font-semibold transition-colors ${
                   s === step ? 'bg-strawberry text-cocoa' : i < at ? 'bg-blush' : open ? 'bg-white/80' : 'bg-white/50 text-cocoa/45'}`}
               >
                 <span>{i + 1}</span>

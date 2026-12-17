@@ -218,7 +218,7 @@ function ToppingsStep() {
   );
 }
 
-export const stepPanels: Record<Step, { title: string; Panel: () => React.JSX.Element }> = {
+export const stepPanels: Record<Exclude<Step, 'flags'>, { title: string; Panel: () => React.JSX.Element }> = {
   plate: { title: "What's your cake sitting on?", Panel: PlateStep },
   shape: { title: 'Pick a shape', Panel: ShapeStep },
   tiers: { title: 'Stack it up and choose the sponge', Panel: TiersStep },

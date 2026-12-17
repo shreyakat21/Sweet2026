@@ -36,7 +36,7 @@ The bakery behind the cake is a small 3D room, drawn once at startup through a l
 
 - [x] 1. Scene, stands, camera, landing page
 - [x] 2. Solo cake builder
-- [ ] 3. Accomplishment flags
+- [x] 3. Accomplishment flags
 - [ ] 4. Candle, blow detection, fireworks
 - [ ] 5. Save, gallery, PNG export
 - [ ] 6. Multiplayer

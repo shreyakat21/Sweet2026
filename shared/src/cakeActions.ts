@@ -1,6 +1,7 @@
 import { MAX_TIERS, MAX_TOPPINGS } from './constants';
 import { clampAnchor } from './surface';
-import type { Anchor, Cake, Plate, Shape, Tier, Topping } from './types';
+import { settleFlags } from './flagActions';
+import type { Anchor, Cake, Flag, Plate, Shape, Tier, Topping } from './types';
 
 export type CakeAction =
   | { type: 'plate'; plate: Plate }
@@ -71,41 +72,51 @@ export function applyCakeAction(cake: Cake, action: CakeAction): Cake {
   }
 }
 
+/** Everything players make together. */
+export interface Bake {
+  cake: Cake;
+  flags: Flag[];
+}
+
 /** One player's change, stored field by field so it can be undone on its own. */
-export interface CakeEdit {
+export interface Edit {
   playerId: string;
   changes: { key: string; before: unknown; after: unknown }[];
 }
 
 type Flat = Map<string, unknown>;
 
-function flatten(cake: Cake): Flat {
+function flatten({ cake, flags }: Bake): Flat {
   const flat: Flat = new Map<string, unknown>([['plate', cake.plate], ['shape', cake.shape]]);
   cake.tiers.forEach((t, i) => {
     for (const [field, value] of Object.entries(t)) flat.set(`tier:${i}:${field}`, value);
   });
   for (const t of cake.toppings) flat.set(`topping:${t.id}`, t);
+  for (const f of flags) flat.set(`flag:${f.id}`, f);
   return flat;
 }
 
-function rebuild(flat: Flat, cake: Cake): Cake | null {
+function rebuild(flat: Flat, cake: Cake): Bake | null {
   const tiers: Partial<Tier>[] = [];
   const toppings: Topping[] = [];
+  const flags: Flag[] = [];
   for (const [key, value] of flat) {
     const [kind, index, field] = key.split(':');
     if (kind === 'tier') (tiers[Number(index)] ??= {} as Partial<Tier>)[field as keyof Tier] = value as never;
     if (kind === 'topping') toppings.push(value as Topping);
+    if (kind === 'flag') flags.push(value as Flag);
   }
   const whole = Array.from(tiers).every((t) => t && Object.keys(t).length === Object.keys(starterTier).length);
   if (!tiers.length || !whole) return null;
-  return settle({
+  const next = settle({
     ...cake, plate: flat.get('plate') as Plate, shape: flat.get('shape') as Shape, tiers: tiers as Tier[], toppings,
   });
+  return { cake: next, flags: settleFlags(next, flags) };
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-export function recordEdit(playerId: string, before: Cake, after: Cake): CakeEdit {
+export function recordEdit(playerId: string, before: Bake, after: Bake): Edit {
   const a = flatten(before);
   const b = flatten(after);
   const keys = new Set([...a.keys(), ...b.keys()]);
@@ -119,21 +130,21 @@ export function recordEdit(playerId: string, before: Cake, after: Cake): CakeEdi
  * Undo a player's most recent edit, leaving alone any field someone else has
  * changed since. Edits with nothing left to undo are skipped.
  */
-export function undoLast(cake: Cake, history: CakeEdit[], playerId: string): { cake: Cake; history: CakeEdit[] } {
+export function undoLast(bake: Bake, history: Edit[], playerId: string): Bake & { history: Edit[] } {
   const rest = [...history];
   for (let i = rest.length - 1; i >= 0; i--) {
     const edit = rest[i]!;
     if (edit.playerId !== playerId) continue;
     rest.splice(i, 1);
-    const flat = flatten(cake);
+    const flat = flatten(bake);
     const live = edit.changes.filter((c) => same(flat.get(c.key), c.after));
     if (!live.length) continue;
     for (const c of live) {
       if (c.before === undefined) flat.delete(c.key);
       else flat.set(c.key, c.before);
     }
-    const next = rebuild(flat, cake);
-    if (next) return { cake: next, history: rest };
+    const next = rebuild(flat, bake.cake);
+    if (next) return { ...next, history: rest };
   }
-  return { cake, history: rest };
+  return { ...bake, history: rest };
 }
