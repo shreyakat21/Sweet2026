@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { io, type Socket } from 'socket.io-client';
 import { applyChanges, STEPS, surpriseCake } from '@sweet/shared';
-import type { BakeChange, ChatLine, ClientEvents, RoomInfo, Seat, SeatReply, ServerEvents } from '@sweet/shared';
+import type { BakeChange, ChatLine, Checkup, SharedView, ClientEvents, RoomInfo, Seat, SeatReply, ServerEvents } from '@sweet/shared';
 import { parseOrigins, startGame } from '../src/server';
 
 type Client = Socket<ServerEvents, ClientEvents>;
@@ -195,4 +195,52 @@ test('a surprise cake lands whole on both sides and opens every step', async () 
   const undone = next<BakeChange>(a, 'bake:changed', (c) => c.kind === 'undo');
   a.emit('bake:undo', 2);
   assert.deepEqual(applyChanges({ cake, flags: [] }, (await undone).changes).cake, seatB.bake.cake);
+});
+
+const checkUp = (client: Client, rev: number) => new Promise<Checkup | null>((done) => client.emit('room:check', rev, done));
+
+test('a player who missed something gets the whole cake, and one who did not gets a short answer', async () => {
+  const { a, b, seatB } = await baking();
+  const heard = next<BakeChange>(b, 'bake:changed');
+  a.emit('cake:update', 1, { type: 'plate', plate: 'stand' });
+  const { rev } = await heard;
+  assert.equal(rev, seatB.bake.rev + 1);
+  assert.equal((await checkUp(b, rev))!.bake, null);
+  assert.equal((await checkUp(b, seatB.bake.rev))!.bake!.cake.plate, 'stand');
+});
+
+test('both players share one step and one camera', async () => {
+  const { a, b, seatA } = await baking();
+  const moved = next<RoomInfo>(b, 'room:state', (r) => r.step === 3);
+  a.emit('player:step', 3);
+  assert.deepEqual((await moved).players.map((p) => p.step), [3, 3]);
+  const turned = next<SharedView>(b, 'view', (v) => v.azimuth === 2);
+  // A slow line can deliver a lot at once, and the last one still has to arrive.
+  for (let i = 0; i <= 20; i++) a.emit('view', { azimuth: i / 10, polar: 1, zoom: 1 });
+  assert.equal((await turned).by, seatA.you);
+  a.emit('view', { azimuth: 'x' } as never);
+  assert.equal((await checkUp(b, 0))!.view!.azimuth, 2);
+});
+
+test('a room the server forgot is reopened by its own players, and nobody else', async () => {
+  const { a, b, seatA, seatB, code } = await baking();
+  const heard = next<BakeChange>(b, 'bake:changed', (c) => c.kind === 'flag:add');
+  a.emit('flag:add', 1, { type: 'flag:add', flag: { id: 'f', text: 'Ran a 10K', playerId: '', color: 'pink', anchor: { tier: 0, face: 'top', u: 0.1, v: 0.5 } } });
+  await heard;
+  const { room, bake } = (await checkUp(a, -1))!;
+  game.rooms.delete(code);
+  const kept = { code, room, cake: bake!.cake, flags: bake!.flags };
+  const restore = async (you: string) => {
+    const client = await connect();
+    return { client, seat: await new Promise<SeatReply>((done) => client.emit('room:restore', { ...kept, you }, done)) };
+  };
+  assert.deepEqual((await restore('a stranger')).seat, { ok: false, error: 'gone' });
+  const one = await restore(seatA.you);
+  const two = await restore(seatB.you);
+  assert.ok(one.seat.ok && two.seat.ok);
+  assert.deepEqual(two.seat.bake.flags, bake!.flags);
+  assert.deepEqual((await restore(seatA.you)).seat, { ok: false, error: 'gone' }, 'a seat can only be taken back once');
+  const changed = next<BakeChange>(two.client, 'bake:changed');
+  one.client.emit('cake:update', 2, { type: 'plate', plate: 'doily' });
+  assert.equal((await changed).by, seatA.you);
 });

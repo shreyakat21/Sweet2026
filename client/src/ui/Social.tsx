@@ -35,10 +35,13 @@ function Floater({ id, by, reaction, x }: { id: number; by: string; reaction: Re
   );
 }
 
-function ReactionBar() {
+/** On the left while baking, clear of the flags panel. On the right in the lobby, clear of its card. */
+const beside = (left: boolean) => (left ? 'left-[3.4rem]' : 'right-[3.4rem] short:right-auto short:left-[3.4rem]');
+
+function ReactionBar({ left }: { left: boolean }) {
   return (
     <motion.div
-      role="group" aria-label="Reactions" className="glass absolute top-0 right-[3.4rem] flex gap-0.5 rounded-full p-1 short:right-auto short:left-[3.4rem]"
+      role="group" aria-label="Reactions" className={`glass absolute top-0 flex gap-0.5 rounded-full p-1 ${beside(left)}`}
       initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }} transition={spring}
     >
       {(Object.keys(reactions) as Reaction[]).map((r) => (
@@ -65,7 +68,7 @@ function Line({ by, name, text, mine }: { by: string; name: string; text: string
   );
 }
 
-function ChatPanel({ buddy }: { buddy: string }) {
+function ChatPanel({ buddy, left }: { buddy: string; left: boolean }) {
   const { chat, setOpen } = useSocial();
   const me = useGame((s) => s.me.id);
   const online = useLink((s) => s.status === 'on');
@@ -91,7 +94,7 @@ function ChatPanel({ buddy }: { buddy: string }) {
     <motion.section
       role="dialog" aria-label={`Chat with ${buddy}`}
       onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
-      className="pointer-events-auto absolute inset-x-3 top-3 flex h-[min(46dvh,21rem)] flex-col rounded-[28px] border-2 border-white bg-cream/95 p-3 shadow-[0_18px_40px_-14px_rgb(92_58_46/0.5)] sm:inset-x-auto sm:top-[5.5rem] sm:right-5 sm:h-[min(60dvh,24rem)] sm:w-80 short:inset-x-auto short:top-3 short:right-auto short:left-3 short:h-[calc(100%-1.5rem)] short:w-[46%]"
+      className={`pointer-events-auto absolute inset-x-3 top-3 flex h-[min(46dvh,21rem)] flex-col rounded-[28px] border-2 border-white bg-cream/95 p-3 shadow-[0_18px_40px_-14px_rgb(92_58_46/0.5)] sm:inset-x-auto sm:h-[clamp(15rem,100dvh-27rem,24rem)] sm:w-80 ${left ? 'sm:top-[8.2rem] sm:left-5' : 'sm:top-[5.5rem] sm:right-5'} short:inset-x-auto short:top-3 short:right-auto short:left-3 short:h-[calc(100%-1.5rem)] short:w-[46%]`}
       initial={{ opacity: 0, scale: 0.9, y: -16 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.94, y: -10 }} transition={spring}
     >
       <header className="flex items-center justify-between pl-2">
@@ -119,7 +122,7 @@ function ChatPanel({ buddy }: { buddy: string }) {
 }
 
 /** A new message, shown briefly. Tap it to open the chat. */
-function Peek() {
+function Peek({ left }: { left: boolean }) {
   const { peek, setOpen } = useSocial();
   useEffect(() => {
     if (!peek) return;
@@ -131,7 +134,7 @@ function Peek() {
       {peek && (
         <motion.button
           key={peek.id} type="button" onClick={() => setOpen(true)}
-          className="pointer-events-auto absolute top-0 right-[3.4rem] line-clamp-3 w-max max-w-[min(15rem,60vw)] rounded-[20px] rounded-tr-md border-2 border-white bg-cream/95 px-3.5 py-2 text-left text-sm font-bold wrap-anywhere shadow-[0_10px_24px_-10px_rgb(92_58_46/0.5)] short:right-auto short:left-[3.4rem]"
+          className={`pointer-events-auto absolute top-0 line-clamp-3 w-max max-w-[min(15rem,60vw)] rounded-[20px] border-2 border-white bg-cream/95 px-3.5 py-2 text-left text-sm font-bold wrap-anywhere shadow-[0_10px_24px_-10px_rgb(92_58_46/0.5)] ${beside(left)}`}
           initial={{ opacity: 0, x: 20, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={spring}
         ><span role="status">{peek.name}: {peek.text}</span></motion.button>
       )}
@@ -144,6 +147,8 @@ export function Social() {
   const screen = useGame((s) => s.screen);
   const buddy = useGame((s) => s.room?.players.find((p) => p.id !== s.me.id));
   const writing = useGame((s) => s.card !== null);
+  const partying = useGame((s) => s.phase === 'celebrate');
+  const left = screen === 'build';
   const { open, unread, floating, setOpen } = useSocial();
   const [reacting, setReacting] = useState(false);
   if (!buddy || writing || (screen !== 'build' && screen !== 'lobby')) return null;
@@ -154,20 +159,20 @@ export function Social() {
       </div>
       <AnimatePresence>
         {open
-          ? <ChatPanel key="chat" buddy={buddy.name} />
+          ? <ChatPanel key="chat" buddy={buddy.name} left={left} />
           : (
             <motion.div
-              key="buttons" className={`absolute right-3 flex flex-col gap-2 sm:right-5 ${screen === 'lobby' ? 'top-[4.6rem]' : 'top-[8.2rem] md:max-xl:top-[12.5rem]'} xl:top-[5.5rem] short:top-[6.9rem] short:right-auto short:left-5`}
-              initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }} transition={spring}
+              key="buttons" className={`absolute flex flex-col gap-2 ${left ? `left-3 sm:left-5 ${partying ? 'top-[8.2rem] md:max-xl:top-[12.5rem]' : 'top-[8.2rem]'}` : 'top-[4.6rem] right-3 sm:right-5 lg:top-[5.5rem]'} short:top-[6.9rem] short:right-auto short:left-5`}
+              initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }} transition={spring}
             >
               <div className="pointer-events-auto relative">
                 <RoundButton big label={reacting ? 'Put reactions away' : 'React'} icon={reacting ? 'close' : 'heart'} onClick={() => setReacting(!reacting)} />
-                <AnimatePresence>{reacting && <ReactionBar />}</AnimatePresence>
+                <AnimatePresence>{reacting && <ReactionBar left={left} />}</AnimatePresence>
               </div>
               <div className="pointer-events-auto relative">
                 <RoundButton big label={unread ? `Open chat, ${unread} new` : 'Open chat'} icon="chat" onClick={() => setOpen(true)} />
                 {unread > 0 && <span aria-hidden className="pointer-events-none absolute -top-1 -right-1 grid h-6 min-w-6 place-items-center rounded-full border-2 border-white bg-strawberry px-1 text-xs font-bold tabular-nums">{unread > 9 ? '9+' : unread}</span>}
-                <Peek />
+                <Peek left={left} />
               </div>
             </motion.div>
           )}

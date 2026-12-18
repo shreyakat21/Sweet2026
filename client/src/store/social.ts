@@ -46,7 +46,7 @@ export const useSocial = create<Social>((set, get) => ({
     if (!returning) return { ...empty, chat };
     const known = new Set(s.chat.map((l) => l.id));
     const missed = chat.filter((l) => !known.has(l.id));
-    return { chat, unread: s.open ? 0 : s.unread + missed.length, peek: s.open ? null : missed.at(-1) ?? s.peek };
+    return { chat: [...s.chat, ...missed].slice(-MAX_CHAT_LINES), unread: s.open ? 0 : s.unread + missed.length, peek: s.open ? null : missed.at(-1) ?? s.peek };
   }),
   float: (by, reaction) => {
     set((s) => ({ floating: [...s.floating, { key: ++count, by, reaction, x: Math.random() }].slice(-MAX_FLOATING) }));

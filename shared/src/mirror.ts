@@ -63,6 +63,12 @@ export function createMirror(me: string, start: Bake, lastN: number) {
       base = bake;
       pending = [];
     },
+    /** The server has dealt with everything up to here, so nothing older is still waiting. */
+    heard(until: number): void {
+      if (!pending.some((op) => op.n <= until)) return;
+      settle(until);
+      replay();
+    },
     /** After reconnecting: take the server's copy, and return the changes it never heard about. */
     catchUp(bake: Bake, heard: number): Pending[] {
       base = bake;

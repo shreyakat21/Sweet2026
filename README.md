@@ -77,11 +77,13 @@ Each tab is its own player. Open the invite link in a new tab rather than using 
 How it works:
 
 - The server keeps the real cake. Your own edits show right away, and the server's answer settles any disagreement.
+- Both players share one view: the same step, the same camera angle, and each other's piping bag. If one is writing or placing something, they finish that first and then catch up.
+- Every two seconds the game checks that it hasn't missed anything, and fixes it if it has. Nobody needs to refresh.
 - You can undo only your own changes, and edit or remove only your own flags.
 - **Surprise me** swaps the whole cake for both players. Flags stay, and whoever picked it can undo it in one go.
 - Chat messages go through the server and stay in its memory only while the room is open. They're never saved to disk. If someone new takes over a seat, the old messages are cleared first.
 - If a connection drops or a page reloads, the player gets their seat back. A friend who can't return can be replaced by anyone with the code.
-- Rooms live in the server's memory, so restarting the server closes them. Players keep the cake they were making and can finish it alone. An empty room is cleared after 30 minutes.
+- Rooms live in the server's memory. If the server restarts, the players' own copies reopen the room within a few seconds, though undo starts fresh. An empty room is cleared after 30 minutes.
 - Camera and microphone data is never sent, only the fact that someone blew.
 
 ## Blowing out the candle
