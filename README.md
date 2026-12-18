@@ -2,7 +2,24 @@
 
 A cozy 3D cake game. Bake a cake with a friend, cover it in flags for everything you did in 2026, then blow out the candle.
 
-## Run it
+### [Play it here](https://shreyakat21.github.io/Sweet2026/)
+
+It runs in your browser on a computer or phone, with nothing to install and no account.
+
+## How to play
+
+1. Open **https://shreyakat21.github.io/Sweet2026/** and pick **Start Game**.
+2. Type your name, then choose how to bake:
+   - **With a friend:** pick **Create a room** and send them the code or the invite link. Baking starts when you're both ready.
+   - **On your own:** pick **Play solo**.
+3. Build the cake: stand, shape, tiers, frosting, drip, and toppings.
+4. Plant a flag for each thing you did in 2026.
+5. Make a wish and blow out the candle. Turn on the camera and pucker up like you're blowing, blow into the microphone, or pick **Tap to blow**.
+6. Watch the fireworks, then save your cake or get a picture of it.
+
+The first room of the day can take about a minute to open, because the free game server naps when nobody's playing. Solo baking starts right away.
+
+## Run it on your computer
 
 You need Node 20.19 or newer, or 22.12 or newer.
 
@@ -94,6 +111,8 @@ Every push to `main` runs the tests and publishes again. The steps are in `.gith
 2. When it's live, open its address with `/health` on the end. You should see `{"ok":true}`.
 3. On GitHub, open **Settings > Secrets and variables > Actions > Variables** and add `SERVER_URL` with the server's address, such as `https://sweet-2026-server.onrender.com`.
 4. Run the **Publish to GitHub Pages** workflow again. **Start Game** now offers rooms.
+
+If you gave Render the repo's public address instead of connecting your GitHub account, it doesn't update by itself. After changing `server/` or `shared/`, open the service on Render and pick **Manual Deploy**.
 
 Render's free servers sleep after 15 quiet minutes and take about a minute to wake. The game says so while it waits. Restarts close any open rooms, but players keep their cakes.
 
