@@ -1,7 +1,6 @@
 import { MAX_TIERS, MAX_TOPPINGS } from './constants';
 import { clampAnchor } from './surface';
 import { applyFlagAction, settleFlags, type FlagAction } from './flagActions';
-import { surpriseCake } from './surprise';
 import type { Anchor, Cake, Flag, Plate, Shape, Tier, Topping } from './types';
 
 export type CakeAction =
@@ -12,9 +11,7 @@ export type CakeAction =
   | { type: 'tier:set'; tiers: number[]; patch: Partial<Tier> }
   | { type: 'topping:add'; topping: Topping }
   | { type: 'topping:update'; id: string; anchor?: Anchor; rotation?: number }
-  | { type: 'topping:remove'; id: string }
-  /** Swap in a ready-made cake. Flags stay, and one undo brings the old cake back. */
-  | { type: 'surprise'; seed: number; by: string };
+  | { type: 'topping:remove'; id: string };
 
 export const starterTier: Tier = { flavor: 'vanilla', frosting: 'smooth', frostingColor: 'strawberry', drip: 'none' };
 
@@ -72,8 +69,6 @@ export function applyCakeAction(cake: Cake, action: CakeAction): Cake {
     case 'topping:remove':
       if (!cake.toppings.some((t) => t.id === action.id)) return cake;
       return { ...cake, toppings: cake.toppings.filter((t) => t.id !== action.id) };
-    case 'surprise':
-      return settle({ ...cake, ...surpriseCake(action.seed, action.by) });
   }
 }
 

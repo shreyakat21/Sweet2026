@@ -128,14 +128,15 @@ function WorkingCake() {
   const { cake, flags, step, beat, moving, hovered, selected, reached, phase, candle } = useGame();
   const angle = useCandleAngle();
   const building = phase === 'build';
+  const sharing = useGame((s) => s.room !== null);
   const standing = useMemo(() => {
     if (!building) return makeRoom(cake, flags, candle, angle);
     return moving ? flags.map((f) => (f.id === moving.id ? { ...f, anchor: moving.anchor } : f)) : flags;
   }, [cake, flags, moving, building, candle, angle]);
   // Before frosting, show bare layers so the sponge choices are visible.
-  // Once the cake is decorated, only the sponge step takes the frosting off.
+  // Once a buddy has started decorating, only the sponge step takes the frosting off.
   const frosted = STEPS.indexOf('frosting');
-  const bare = step === 'tiers' || (STEPS.indexOf(step) < frosted && reached < frosted);
+  const bare = STEPS.indexOf(step) < frosted && (!sharing || step === 'tiers' || reached < frosted);
   const shown = useMemo(() => ({
     ...cake,
     tiers: bare ? cake.tiers.map((t) => ({ ...t, frosting: 'naked' as const, drip: 'none' as const })) : cake.tiers,

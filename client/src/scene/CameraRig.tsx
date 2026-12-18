@@ -1,11 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { CameraControls, CameraControlsImpl } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Spherical } from 'three';
-import type { View } from '@sweet/shared';
 import { calm } from '../lib/calm';
-import { shareView, theirView } from '../net/room';
-import { useGame } from '../store/game';
 import { tick } from '../lib/tick';
 
 export interface CameraView {
@@ -41,36 +37,10 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
   const reach = distance * Math.max(1, 1.02 / aspect);
   const [sx, sy] = shift;
 
-  const shared = useGame((s) => s.room !== null && s.screen === 'build');
-  /** Last view either player chose since the camera was last sent somewhere new. */
-  const chosen = useRef<View | null>(null);
-  const followed = useRef(0);
-  const scene = useRef('');
-  const turnTo = (view: View) => {
-    const c = controls.current;
-    if (!c) return;
-    const now = c.getSpherical(new Spherical(), true);
-    const turn = view.azimuth - now.theta;
-    // Come around by the shorter way.
-    void c.rotateTo(now.theta + Math.atan2(Math.sin(turn), Math.cos(turn)), view.polar, true);
-    void c.dollyTo(view.zoom * reach, true);
-  };
-  const tellBuddy = () => {
-    const c = controls.current;
-    if (!c || !shared) return;
-    const { theta, phi, radius } = c.getSpherical(new Spherical(), true);
-    chosen.current = { azimuth: theta, polar: phi, zoom: radius / reach };
-    shareView(chosen.current);
-  };
-
   const key = focus && `${focus.x},${focus.y},${focus.z},${focus.azimuth}`;
   useEffect(() => {
     const c = controls.current;
     if (!c) return;
-    // A window that only changed size keeps whatever view the players picked.
-    const going = [height, distance, sx, sy, polar, azimuth, spin, key].join();
-    if (scene.current !== going) chosen.current = null;
-    scene.current = going;
     if (focus) {
       c.normalizeRotations();
       const now = c.azimuthAngle;
@@ -99,19 +69,7 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
     }
     focused.current = false;
     void c.setFocalOffset(-sx * viewHeight * aspect, sy * viewHeight, 0, animate);
-    if (chosen.current) turnTo(chosen.current);
   }, [height, reach, sx, sy, aspect, polar, azimuth, spin, key]);
-
-  useFrame(() => {
-    const view = theirView.now;
-    if (!view || !shared || held.current || view.seq === followed.current) return;
-    const { moving, toolDrag } = useGame.getState();
-    if (moving || toolDrag) return;
-    followed.current = view.seq;
-    chosen.current = view;
-    pause.current = spin ? 2 : 0;
-    turnTo(view);
-  });
 
   useFrame((_, delta) => {
     const c = controls.current;
@@ -127,7 +85,6 @@ export function CameraRig({ height, distance, shift = [0, 0], spin = false, pola
       // Rotate and zoom only; panning stays off so the cake can't be lost.
       mouseButtons={{ left: ACTION.ROTATE, middle: ACTION.NONE, right: ACTION.NONE, wheel: ACTION.DOLLY }}
       touches={{ one: ACTION.TOUCH_ROTATE, two: ACTION.TOUCH_DOLLY, three: ACTION.NONE }}
-      onControl={tellBuddy}
       onControlStart={() => { held.current = true; }}
       onControlEnd={() => { held.current = false; }}
     />

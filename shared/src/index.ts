@@ -12,5 +12,3 @@ export * from './savedCake';
 export * from './protocol';
 export * from './mirror';
 export * from './cakeLink';
-export * from './surprise';
-export * from './social';

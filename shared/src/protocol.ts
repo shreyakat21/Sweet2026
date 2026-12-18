@@ -1,8 +1,7 @@
 import type { CakeAction, Edit } from './cakeActions';
 import { MAX_FLAG_TEXT, MAX_TIERS } from './constants';
 import type { FlagAction } from './flagActions';
-import { cleanName, isId, isNumber, isObject, parseAnchor, parseCake, parseFlags, parseTier, parseTopping } from './savedCake';
-import type { ChatLine, Reaction } from './social';
+import { isId, isNumber, isObject, parseAnchor, parseTier, parseTopping } from './savedCake';
 import { frostingColors, playerColors, type PlayerColor } from './tokens';
 import {
   CANDLES, DRIPS, FLAVORS, FROSTINGS, PLATES, SHAPES, STEPS,
@@ -29,8 +28,6 @@ export interface RoomInfo {
   code: string;
   players: RoomPlayer[];
   phase: Phase;
-  /** The step both players are on. */
-  step: number;
   /** Names this cake, so both players save it under the same entry. */
   bakeId: string;
   /** Furthest step anyone has opened. */
@@ -48,8 +45,6 @@ export interface RoomInfo {
 export interface BakeState {
   cake: Cake;
   flags: Flag[];
-  /** Goes up by one with every change, so a missed one shows. */
-  rev: number;
   /** How many changes each player could undo. */
   undos: Record<string, number>;
 }
@@ -60,7 +55,6 @@ export type Change = Pick<Edit['changes'][number], 'key'> & { after?: unknown };
 export interface BakeChange {
   by: string;
   n: number;
-  rev: number;
   kind: CakeAction['type'] | FlagAction['type'] | 'undo';
   changes: Change[];
   undos: Record<string, number>;
@@ -75,40 +69,6 @@ export interface Seat {
   lastN: number;
   room: RoomInfo;
   bake: BakeState;
-  /** What's been said so far. */
-  chat: ChatLine[];
-  view: SharedView | null;
-}
-
-/** Where the camera is, in terms that mean the same on any screen. */
-export interface View {
-  azimuth: number;
-  polar: number;
-  /** Distance compared to the usual one for this step. */
-  zoom: number;
-}
-export interface SharedView extends View {
-  by: string;
-  seq: number;
-}
-
-/** The server's answer to "am I up to date?" */
-export interface Checkup {
-  rev: number;
-  lastN: number;
-  room: RoomInfo;
-  view: SharedView | null;
-  /** The whole cake, when the player had missed something. */
-  bake: BakeState | null;
-}
-
-/** A player's own copy of the room, for reopening it after the server restarts. */
-export interface Keepsake {
-  code: string;
-  you: string;
-  room: Pick<RoomInfo, 'players' | 'phase' | 'step' | 'bakeId' | 'reached' | 'candle' | 'together'>;
-  cake: Cake;
-  flags: Flag[];
 }
 
 export type SeatError = 'not-found' | 'full' | 'name' | 'gone' | 'slow-down' | 'busy';
@@ -127,14 +87,7 @@ export interface ClientEvents {
   'room:create': (ask: { name: string }, reply: Reply) => void;
   'room:join': (ask: { code: string; name: string }, reply: Reply) => void;
   'room:resume': (ask: { code: string; token: string }, reply: Reply) => void;
-  /** Reopen a room the server has forgotten. */
-  'room:restore': (ask: Keepsake, reply: Reply) => void;
   'room:leave': () => void;
-  /** Asked every couple of seconds with the last `rev` seen, so nothing stays missed. */
-  'room:check': (rev: number, reply: (checkup: Checkup | null) => void) => void;
-  view: (view: View) => void;
-  /** Which flag the camera has moved in on. */
-  look: (flag: string | null) => void;
   'player:color': (color: PlayerColor) => void;
   'player:ready': (ready: boolean) => void;
   'player:step': (step: number) => void;
@@ -150,9 +103,6 @@ export interface ClientEvents {
   'candle:together': (together: boolean) => void;
   'candle:blow': () => void;
   pointer: (anchor: Anchor | null) => void;
-  react: (reaction: Reaction) => void;
-  /** Answers true once it's been passed on. */
-  'chat:say': (text: string, heard: (ok: boolean) => void) => void;
 }
 
 export interface ServerEvents {
@@ -165,10 +115,6 @@ export interface ServerEvents {
   /** A fresh cake for everyone. */
   'bake:reset': (bake: BakeState) => void;
   pointer: (pointer: Pointer) => void;
-  view: (view: SharedView) => void;
-  look: (flag: string | null) => void;
-  react: (reaction: { by: string; reaction: Reaction }) => void;
-  'chat:line': (line: ChatLine) => void;
 }
 
 // The network can send anything, so nothing is used until it has been through one of these.
@@ -180,39 +126,6 @@ export const parseColor = (v: unknown): PlayerColor | null =>
   (typeof v === 'string' && Object.hasOwn(playerColors, v) ? (v as PlayerColor) : null);
 export const parseCandle = (v: unknown): CandleStyle | null => (has(CANDLES, v) ? v : null);
 export const parseMove = (v: unknown): PhaseMove | null => (has(PHASE_MOVES, v) ? v : null);
-
-export function parseView(v: unknown): View | null {
-  if (!isObject(v) || !isNumber(v.azimuth) || !isNumber(v.polar) || !isNumber(v.zoom)) return null;
-  const within = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x));
-  return { azimuth: v.azimuth % (Math.PI * 2), polar: within(v.polar, 0, Math.PI), zoom: within(v.zoom, 0.3, 2) };
-}
-
-/** A room worth reopening, or null when the copy can't be read. */
-export function parseKeepsake(v: unknown): Keepsake | null {
-  if (!isObject(v) || !isObject(v.room) || typeof v.code !== 'string' || !isId(v.you)) return null;
-  const { room } = v;
-  const cake = parseCake(v.cake);
-  const step = parseStep(room.step);
-  const reached = parseStep(room.reached);
-  const candle = parseCandle(room.candle);
-  const phase = room.phase;
-  if (!cake || step === null || reached === null || !candle || !isId(room.bakeId)) return null;
-  if (phase !== 'build' && phase !== 'wish' && phase !== 'celebrate') return null;
-  if (!Array.isArray(room.players) || !room.players.length || room.players.length > MAX_PLAYERS) return null;
-  const players: RoomPlayer[] = [];
-  for (const p of room.players as unknown[]) {
-    if (!isObject(p) || !isId(p.id) || typeof p.name !== 'string' || p.name.length > 200) return null;
-    const name = cleanName(p.name);
-    const color = parseColor(p.color);
-    if (!name || !color || players.some((x) => x.id === p.id || x.color === color)) return null;
-    players.push({ id: p.id, name, color, ready: true, connected: false, step });
-  }
-  if (!players.some((p) => p.id === v.you)) return null;
-  return {
-    code: cleanCode(v.code), you: v.you, cake, flags: parseFlags(cake, v.flags),
-    room: { players, phase, step, bakeId: room.bakeId, reached, candle, together: room.together === true },
-  };
-}
 
 function parsePatch(v: unknown): Partial<Tier> | null {
   if (!isObject(v)) return null;
@@ -255,7 +168,6 @@ export function parseCakeAction(v: unknown, tiers: number, playerId: string): Ca
       return { type: 'topping:update', id: v.id, ...(anchor && { anchor }), ...(v.rotation !== undefined && { rotation: v.rotation }) };
     }
     case 'topping:remove': return isId(v.id) ? { type: 'topping:remove', id: v.id } : null;
-    case 'surprise': return isNumber(v.seed) && Number.isSafeInteger(v.seed) && v.seed >= 0 ? { type: 'surprise', seed: v.seed, by: playerId } : null;
     default: return null;
   }
 }

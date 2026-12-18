@@ -6,7 +6,6 @@ import { Landing } from './screens/Landing';
 import { Lobby } from './screens/Lobby';
 import { useGame } from './store/game';
 import { Notice } from './ui/BuddyBadge';
-import { Social } from './ui/Social';
 import { Trouble } from './ui/Trouble';
 
 export function App() {
@@ -23,7 +22,6 @@ export function App() {
               {screen === 'build' && <Build key="build" />}
               {screen === 'gallery' && <Gallery key="gallery" />}
             </AnimatePresence>
-            <Social />
             <Notice />
           </div>
         </Trouble>
