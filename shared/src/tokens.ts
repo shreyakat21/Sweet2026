@@ -24,6 +24,7 @@ export const colors = {
 export type ColorToken = keyof typeof colors;
 
 /** Player flag colors. Player 1 starts pink, player 2 starts mint. */
+// Shared cake links store places in this list and the next, so only add to the end. See cakeLink.ts.
 export const playerColors = {
   pink: '#ff86ad',
   mint: '#74d8b1',

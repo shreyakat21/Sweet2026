@@ -9,6 +9,7 @@ import { sound } from '../lib/sound';
 import { useGame, useKept } from '../store/game';
 import { Chip } from '../ui/Chip';
 import { MacaronButton } from '../ui/MacaronButton';
+import { ShareCake } from '../ui/ShareCake';
 import { HUSH } from '../wish/mood';
 
 const tints = [colors.strawberryDeep, '#e59a1c', colors.mintDeep, colors.lavenderDeep];
@@ -70,7 +71,7 @@ export function PartyPanel() {
   const asked = buddy && room?.again.includes(buddy.id);
   const size = useRoomy() ? 'md' : 'sm';
   const [shots, setShots] = useState(0);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [news, setNews] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     sound.blow();
@@ -87,27 +88,27 @@ export function PartyPanel() {
       console.warn('Saving failed', e);
       trouble = "That cake wouldn't save. Try once more.";
     }
-    setProblem(trouble);
+    setNews(trouble);
     if (trouble) return false;
     keep();
     setShots((n) => n + 1);
     return true;
   };
   const download = async () => {
-    setProblem(null);
+    setNews(null);
     try {
       await downloadCard(finishedCake());
       setShots((n) => n + 1);
     } catch (e) {
       console.warn('The picture failed', e);
-      setProblem("The picture didn't turn out. Try once more.");
+      setNews("The picture didn't turn out. Try once more.");
     }
   };
 
   return (
     <motion.section
       aria-label="Your finished cake"
-      className="docked glass pointer-events-auto flex w-full max-w-xl flex-col items-center gap-3 rounded-[30px] p-4"
+      className="docked glass pointer-events-auto flex w-full max-w-2xl flex-col items-center gap-3 rounded-[30px] p-4"
       initial={{ y: 120, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: HUSH + 1.8, type: 'spring', stiffness: 200, damping: 22 }}
     >
       <CameraFlash shots={shots} />
@@ -123,9 +124,10 @@ export function PartyPanel() {
       ) : (
         <>
           <Signature />
-          <div className="flex flex-wrap items-end justify-center gap-3 sm:gap-4">
+          <div className="flex flex-wrap items-end justify-center gap-2 sm:gap-4">
             <MacaronButton size={size} disabled={kept} onClick={save}>{kept ? 'Saved ♥' : 'Save cake'}</MacaronButton>
             <MacaronButton size={size} tone="mint" onClick={() => void download()}>Get picture</MacaronButton>
+            <ShareCake size={size} cake={finishedCake} onNews={setNews} />
           </div>
           <div className="flex flex-wrap justify-center gap-1.5">
             <Chip onClick={relight}>Wish again</Chip>
@@ -137,7 +139,7 @@ export function PartyPanel() {
         </>
       )}
       <p role="status" className="text-center text-sm font-bold text-strawberry-deep empty:hidden">
-        {problem ?? (voted && buddy ? `Waiting for ${buddy.name} to say yes to another cake…` : asked ? `${buddy.name} wants to bake another!` : null)}
+        {news ?? (voted && buddy ? `Waiting for ${buddy.name} to say yes to another cake…` : asked ? `${buddy.name} wants to bake another!` : null)}
       </p>
     </motion.section>
   );

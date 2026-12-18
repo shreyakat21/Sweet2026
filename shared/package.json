@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "tsx --test test/cake.test.ts test/blow.test.ts test/savedCake.test.ts"
+    "test": "tsx --test test/cake.test.ts test/blow.test.ts test/savedCake.test.ts test/cakeLink.test.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

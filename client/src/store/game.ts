@@ -209,7 +209,7 @@ export const useGame = create<GameState>((set, get) => {
   goTo: (screen) => set({ screen, viewing: null }),
   startBaking: () => {
     // Coming back from the landing page picks up the cake in progress.
-    set((s) => ({ ...(!s.room && !s.history.length && !s.reached && { ...freshBake(), players: [s.me] }), screen: 'build' }));
+    set((s) => ({ ...(!s.room && !s.history.length && !s.reached && { ...freshBake(), players: [s.me] }), screen: 'build', viewing: null }));
   },
   bakeAnother: () => {
     if (wire) wire.move('again');
@@ -366,7 +366,7 @@ export const useGame = create<GameState>((set, get) => {
     }
     const seat = room.players.find((p) => p.id === you)!;
     set({
-      ...(first && { ...freshBake(), step: STEPS[seat.step]!, screen: room.phase === 'lobby' ? 'lobby' as const : 'build' as const }),
+      ...(first && { ...freshBake(), step: STEPS[seat.step]!, screen: room.phase === 'lobby' ? 'lobby' as const : 'build' as const, viewing: null }),
       me: seat, room: null, undos: undos[you] ?? 0,
     });
     get().hearRoom(room);

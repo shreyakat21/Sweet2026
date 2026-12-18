@@ -253,8 +253,8 @@ export function returnToSeat(): boolean {
   return true;
 }
 
-/** Room code from an invite link, kept after the # so it's never sent to a web server. */
-export const invitedTo = (): string => cleanCode(location.hash.slice(1));
+/** Room code from an invite link, kept after the # so it's never sent to a web server. Links to finished cakes have an = in them. */
+export const invitedTo = (): string => (location.hash.includes('=') ? '' : cleanCode(location.hash.slice(1)));
 export const inviteLink = (code: string): string => `${location.origin}${location.pathname}#${code}`;
 
 // A hot-swapped copy of this file would open a second connection, so start over instead.

@@ -1,5 +1,6 @@
 import type { FrostingColor, PlayerColor } from './tokens';
 
+// Shared cake links store places in these lists, so only add to the end. See cakeLink.ts.
 export const PLATES = ['plate', 'stand', 'board', 'doily'] as const;
 export const SHAPES = ['round', 'square', 'heart'] as const;
 export const FLAVORS = ['vanilla', 'chocolate', 'strawberry', 'matcha', 'redVelvet', 'funfetti'] as const;

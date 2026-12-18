@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { credit, type SavedCake } from '@sweet/shared';
+import { credit, fromLink, type SavedCake } from '@sweet/shared';
 import { downloadCard, longDate } from '../lib/bakeryCard';
+import { startGame } from '../lib/startGame';
 import { loadCakes, removeCake } from '../lib/savedCakes';
 import { useGame } from '../store/game';
 import { Chip } from '../ui/Chip';
 import { MacaronButton } from '../ui/MacaronButton';
 import { MuteButton } from '../ui/MuteButton';
 import { RoundButton } from '../ui/RoundButton';
+import { ShareCake } from '../ui/ShareCake';
 import { CameraFlash } from './Party';
 
 const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -80,20 +82,21 @@ function Shelf() {
   );
 }
 
-/** One saved cake on the table. Drag to turn it; nothing can be changed. */
+/** One finished cake on the table, from the shelf or a friend's link. Drag to turn it; nothing can be changed. */
 function Viewer({ saved }: { saved: SavedCake }) {
-  const view = useGame((s) => s.view);
+  const { view, goTo } = useGame();
+  const visiting = fromLink(saved);
   const [removing, setRemoving] = useState(false);
-  const [problem, setProblem] = useState(false);
+  const [news, setNews] = useState<string | null>(null);
   const [shots, setShots] = useState(0);
   const download = async () => {
-    setProblem(false);
+    setNews(null);
     try {
       await downloadCard(saved);
       setShots((n) => n + 1);
     } catch (e) {
       console.warn('The picture failed', e);
-      setProblem(true);
+      setNews("The picture didn't turn out. Try once more.");
     }
   };
   return (
@@ -103,7 +106,9 @@ function Viewer({ saved }: { saved: SavedCake }) {
     >
       <CameraFlash shots={shots} />
       <header className="flex w-full items-start gap-2">
-        <span className="pointer-events-auto"><RoundButton big label="Back to saved cakes" icon="back" onClick={() => view(null)} /></span>
+        <span className="pointer-events-auto">{visiting
+          ? <RoundButton big label="Home" icon="home" onClick={() => goTo('landing')} />
+          : <RoundButton big label="Back to saved cakes" icon="back" onClick={() => view(null)} />}</span>
         <div className="flex min-w-0 flex-1 justify-center">
           <div className="glass min-w-0 rounded-[24px] px-5 py-2 text-center">
             <h2 className="font-display text-xl leading-tight font-semibold text-balance sm:text-2xl">Baked by {credit(saved.bakers)}</h2>
@@ -112,7 +117,7 @@ function Viewer({ saved }: { saved: SavedCake }) {
         </div>
         <span className="pointer-events-auto"><MuteButton /></span>
       </header>
-      <section aria-label="Saved cake" className="glass pointer-events-auto flex flex-col items-center gap-2.5 rounded-[28px] px-5 py-3.5">
+      <section aria-label={visiting ? "A friend's cake" : 'Saved cake'} className="glass pointer-events-auto flex flex-col items-center gap-2.5 rounded-[28px] px-5 py-3.5">
         {removing ? (
           <>
             <p className="text-center font-display text-lg font-semibold">Remove this cake for good?</p>
@@ -123,11 +128,13 @@ function Viewer({ saved }: { saved: SavedCake }) {
           </>
         ) : (
           <div className="flex items-center gap-3">
+            {visiting && <MacaronButton size="sm" onClick={startGame}>Bake your own</MacaronButton>}
             <MacaronButton size="sm" tone="mint" onClick={() => void download()}>Get picture</MacaronButton>
-            <RoundButton label="Remove this cake" icon="bin" onClick={() => setRemoving(true)} />
+            {!visiting && <ShareCake size="sm" cake={() => saved} onNews={setNews} />}
+            {!visiting && <RoundButton label="Remove this cake" icon="bin" onClick={() => setRemoving(true)} />}
           </div>
         )}
-        <p role="status" className="text-sm font-bold text-strawberry-deep empty:hidden">{problem && "The picture didn't turn out. Try once more."}</p>
+        <p role="status" className="text-center text-sm font-bold text-strawberry-deep empty:hidden">{news}</p>
       </section>
     </motion.main>
   );

@@ -15,7 +15,7 @@ It runs in your browser on a computer or phone, with nothing to install and no a
 3. Build the cake: stand, shape, tiers, frosting, drip, and toppings.
 4. Plant a flag for each thing you did in 2026.
 5. Make a wish and blow out the candle. Turn on the camera and pucker up like you're blowing, blow into the microphone, or pick **Tap to blow**.
-6. Watch the fireworks, then save your cake or get a picture of it.
+6. Watch the fireworks, then save your cake, get a picture of it, or share a link that opens it in 3D.
 
 The first room of the day can take about a minute to open, because the free game server naps when nobody's playing. Solo baking starts right away.
 
@@ -92,6 +92,14 @@ How it works:
 A solo cake in progress survives a reload, but not closing the tab.
 
 Cakes are saved in this browser's local storage, so they stay on one device and go away if you clear the site's data. Each cake is its own entry (`sweet2026-cake-…`) and is checked by `parseSavedCake` in `shared/src/savedCake.ts` before it's shown.
+
+## Sharing a cake
+
+**Copy link** (or **Share cake** on a phone) makes a link that opens the cake in 3D, for a cake you've just finished or one from Saved Cakes. Friends can turn it, read the flags, and get a picture, but not change it.
+
+- The whole cake is packed into the link, after the `#`. Nothing is stored online, and browsers don't send that part to the web server.
+- Anyone with the link can read the flags and the bakers' names, and a link can't be taken back.
+- Links have to keep working once they're shared. The packing is in `shared/src/cakeLink.ts`. Cakes refer to flavors, toppings, and colors by their place in the lists in `types.ts` and `tokens.ts`, so only add new ones to the end. A test opens a link from the first version to catch mistakes.
 
 ## Putting it online
 

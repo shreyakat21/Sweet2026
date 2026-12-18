@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { cleanCode, CODE_LENGTH, MAX_NAME, playerColors, type PlayerColor, type RoomPlayer } from '@sweet/shared';
 import { createRoom, inviteLink, invitedTo, joinRoom, leaveRoom, setColor, setReady, stopAsking, useLink, wakeServer } from '../net/room';
-import { touch } from '../lib/touch';
+import { canSend, copyText, send } from '../lib/share';
 import { useGame } from '../store/game';
 import { BakerFace } from '../ui/BakerFace';
 import { Chip } from '../ui/Chip';
@@ -93,17 +93,6 @@ function Seat({ player, mine, taken }: { player: RoomPlayer | undefined; mine: b
   );
 }
 
-/** Copies without the clipboard API, which browsers only offer on https and localhost. */
-function oldCopy(text: string): boolean {
-  const box = document.createElement('textarea');
-  box.value = text;
-  document.body.append(box);
-  box.select();
-  const worked = document.execCommand('copy');
-  box.remove();
-  return worked;
-}
-
 /** The room code on four cookies, with both seats underneath. */
 function Kitchen() {
   const { room, me } = useGame();
@@ -118,15 +107,10 @@ function Kitchen() {
   const mine = players.find((p) => p.id === me.id)!;
   const buddy = players.find((p) => p.id !== me.id);
   const copy = (what: 'code' | 'link') => {
-    const text = what === 'code' ? code : inviteLink(code);
     // Copying can be blocked; the code is on screen to read out either way.
-    const copied = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'));
-    copied.catch(() => { if (!oldCopy(text)) throw new Error('blocked'); }).then(() => setCopied(what), () => setCopied(null));
+    void copyText(what === 'code' ? code : inviteLink(code)).then((worked) => setCopied(worked ? what : null));
   };
-  const share = () => {
-    // Closing the share sheet counts as a failure too, and needs no reply.
-    navigator.share({ title: 'Sweet 2026', text: `Come bake a cake with me! The code is ${code}.`, url: inviteLink(code) }).catch(() => {});
-  };
+  const share = () => send({ title: 'Sweet 2026', text: `Come bake a cake with me! The code is ${code}.`, url: inviteLink(code) });
   return (
     <>
       <h2 id="lobby-title" className="font-display text-2xl font-semibold">Your kitchen's code</h2>
@@ -141,7 +125,7 @@ function Kitchen() {
       </p>
       <div className="flex gap-2">
         <Chip onClick={() => copy('code')}>{copied === 'code' ? 'Copied ♥' : 'Copy code'}</Chip>
-        {touch && 'share' in navigator
+        {canSend
           ? <Chip onClick={share}>Share invite link</Chip>
           : <Chip onClick={() => copy('link')}>{copied === 'link' ? 'Copied ♥' : 'Copy invite link'}</Chip>}
       </div>
