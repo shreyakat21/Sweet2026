@@ -141,6 +141,7 @@ Render's free servers sleep after 15 quiet minutes and take about a minute to wa
 |---|---|---|
 | Client build | `VITE_SERVER_URL` | The server's address. Leave it out when both share one address |
 | Client build | `BASE_PATH` | Folder the game is served from, such as `/Sweet2026/` |
+| Client build | `SITE_URL` | The game's full address. Chat apps need it to show the preview picture (`client/public/preview.jpg`) |
 | Client build | `VITE_FILES_ONLY` | `true` hides rooms when there's no server address |
 | Server | `CLIENT_ORIGIN` | Addresses allowed to connect, separated by commas |
 | Server | `PORT` | Set by the host |
