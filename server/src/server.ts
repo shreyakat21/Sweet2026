@@ -1,7 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import {
-  cleanCode, cleanName, parseAnchor, parseCakeAction, parseCandle, parseColor, parseFlagAction, parseMove, parseStep, POINTER_MS,
+  cleanCode, cleanName, MAX_CHAT, parseAnchor, parseCakeAction, parseCandle, parseColor, parseFlagAction, parseMove, parseReaction, parseStep, POINTER_MS,
   type ClientEvents, type SeatReply, type ServerEvents,
 } from '@sweet/shared';
 import { newCode, Room, type Seated } from './room';
@@ -53,6 +53,8 @@ export function startGame(http: HttpServer, origin: string[]) {
     let place: Place | null = null;
     const enough = bucket(150, 60);
     const knock = bucket(12, 0.5);
+    const chatty = bucket(8, 1);
+    const cheering = bucket(12, 5);
     let pointed = 0;
 
     const tell = (room: Room) => io.to(room.code).emit('room:state', room.info);
@@ -93,7 +95,7 @@ export function startGame(http: HttpServer, origin: string[]) {
       place = { room, id: player.id };
       void socket.join(room.code);
       socket.to(room.code).emit('room:state', room.info);
-      return { ok: true, you: player.id, token: player.token, lastN: player.lastN, room: room.info, bake: room.state };
+      return { ok: true, you: player.id, token: player.token, lastN: player.lastN, room: room.info, bake: room.state, chat: room.chat };
     };
 
     /** Wraps a request that ends with a seat, or a reason why not. */
@@ -182,6 +184,16 @@ export function startGame(http: HttpServer, origin: string[]) {
       }));
     }
     socket.on('bake:undo', change(({ room, id }, _, n) => room.undo(id, n)));
+
+    socket.on('react', (v: unknown) => {
+      const reaction = parseReaction(v);
+      if (place && reaction && cheering()) socket.to(place.room.code).emit('react', { by: place.id, reaction });
+    });
+    socket.on('chat:say', (text: unknown, heard: unknown) => {
+      const line = place && chatty() ? place.room.say(place.id, short(text, MAX_CHAT * 8), Date.now()) : null;
+      if (place && line) io.to(place.room.code).emit('chat:line', line);
+      if (typeof heard === 'function') (heard as (ok: boolean) => void)(line !== null);
+    });
 
     socket.on('pointer', (v: unknown) => {
       if (!place) return;

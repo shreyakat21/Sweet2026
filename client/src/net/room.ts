@@ -2,9 +2,10 @@ import { io, type Socket } from 'socket.io-client';
 import { create } from 'zustand';
 import {
   cleanCode, createMirror, POINTER_MS, STEPS,
-  type Anchor, type ClientEvents, type Mirror, type Pending, type PlayerColor, type Seat, type SeatError, type SeatReply, type ServerEvents,
+  type Anchor, type ClientEvents, type Reaction, type Mirror, type Pending, type PlayerColor, type Seat, type SeatError, type SeatReply, type ServerEvents,
 } from '@sweet/shared';
 import { setWire, useGame, type Wire } from '../store/game';
+import { useSocial } from '../store/social';
 
 /** Same address as the page unless the server lives somewhere else. */
 const SERVER = (import.meta.env.VITE_SERVER_URL as string | undefined) || undefined;
@@ -93,6 +94,8 @@ function takeSeat(seat: Seat) {
   seated = true;
   setWire(wire);
   useLink.setState({ status: 'on', notice: null });
+  // A server that hasn't been updated yet sends no chat.
+  useSocial.getState().catchUp(seat.chat ?? [], returning);
   useGame.getState().enterRoom(seat.you, seat.room, seat.bake.undos, !returning);
   show();
   unheard.forEach(send);
@@ -108,6 +111,7 @@ function giveUp(notice: string | null, keepCake: boolean) {
   keepSeat(null);
   setWire(null);
   socket?.disconnect();
+  useSocial.getState().clear();
   useGame.getState().leaveRoom(keepCake);
   useLink.setState({ status: 'off', notice });
 }
@@ -158,6 +162,8 @@ function open(): Socket<ServerEvents, ClientEvents> {
     buddy.anchor = anchor;
     buddy.at = performance.now();
   });
+  s.on('chat:line', (line) => useSocial.getState().hear(line, line.by === useGame.getState().me.id));
+  s.on('react', ({ by, reaction }) => useSocial.getState().float(by, reaction));
   socket = s;
   return s;
 }
@@ -225,6 +231,20 @@ export const setReady = (ready: boolean): void => { if (seated) socket?.emit('pl
 export function leaveRoom(): void {
   if (seated) socket?.emit('room:leave');
   giveUp(null, false);
+}
+
+export function react(reaction: Reaction): void {
+  if (!seated) return;
+  socket?.emit('react', reaction);
+  useSocial.getState().float(useGame.getState().me.id, reaction);
+}
+
+/** True once the server has passed the message on. */
+export function say(text: string): Promise<boolean> {
+  return new Promise((done) => {
+    if (!seated || !socket) return done(false);
+    socket.timeout(5000).emit('chat:say', text, (late: Error | null, ok?: boolean) => done(!late && ok === true));
+  });
 }
 
 let sentAt = 0;

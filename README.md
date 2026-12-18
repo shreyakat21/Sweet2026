@@ -12,10 +12,12 @@ It runs in your browser on a computer or phone, with nothing to install and no a
 2. Type your name, then choose how to bake:
    - **With a friend:** pick **Create a room** and send them the code or the invite link. Baking starts when you're both ready.
    - **On your own:** pick **Play solo**.
-3. Build the cake: stand, shape, tiers, frosting, drip, and toppings.
+3. Build the cake: stand, shape, tiers, frosting, drip, and toppings. Not sure where to start? Pick **Surprise me** on the first step for a ready-made cake, then change anything you like.
 4. Plant a flag for each thing you did in 2026.
 5. Make a wish and blow out the candle. Turn on the camera and pucker up like you're blowing, blow into the microphone, or pick **Tap to blow**.
 6. Watch the fireworks, then save your cake, get a picture of it, or share a link that opens it in 3D.
+
+Baking with a friend? The heart button sends quick reactions, and the speech bubble opens a chat.
 
 The first room of the day can take about a minute to open, because the free game server naps when nobody's playing. Solo baking starts right away.
 
@@ -76,6 +78,8 @@ How it works:
 
 - The server keeps the real cake. Your own edits show right away, and the server's answer settles any disagreement.
 - You can undo only your own changes, and edit or remove only your own flags.
+- **Surprise me** swaps the whole cake for both players. Flags stay, and whoever picked it can undo it in one go.
+- Chat messages go through the server and stay in its memory only while the room is open. They're never saved to disk. If someone new takes over a seat, the old messages are cleared first.
 - If a connection drops or a page reloads, the player gets their seat back. A friend who can't return can be replaced by anyone with the code.
 - Rooms live in the server's memory, so restarting the server closes them. Players keep the cake they were making and can finish it alone. An empty room is cleared after 30 minutes.
 - Camera and microphone data is never sent, only the fact that someone blew.

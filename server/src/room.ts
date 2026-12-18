@@ -1,7 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
-  applyAction, candleOut, CODE_LENGTH, CODE_LETTERS, MAX_PLAYERS, newCake, recordEdit, undoLast,
-  type Bake, type BakeChange, type BakeState, type CakeAction, type CandleStyle, type Edit, type FlagAction, type PhaseMove, type PlayerColor,
+  applyAction, candleOut, cleanChat, MAX_CHAT_LINES, STEPS, CODE_LENGTH, CODE_LETTERS, MAX_PLAYERS, newCake, recordEdit, undoLast,
+  type Bake, type BakeChange, type BakeState, type CakeAction, type CandleStyle, type ChatLine, type Edit, type FlagAction, type PhaseMove, type PlayerColor,
   type RoomInfo, type RoomPlayer,
 } from '@sweet/shared';
 
@@ -36,6 +36,8 @@ export class Room {
   private done: string[] = [];
   private again: string[] = [];
   private blows: Record<string, number> = {};
+  /** Kept only while the room is open. */
+  chat: ChatLine[] = [];
 
   constructor(code: string) {
     this.code = code;
@@ -74,6 +76,8 @@ export class Room {
       const away = this.players.find((p) => !p.connected);
       if (!away) return null;
       Object.assign(away, { name, token, connected: true });
+      // Whoever takes over a seat doesn't get to read what was said before.
+      this.chat = [];
       this.emptySince = null;
       return away;
     }
@@ -133,7 +137,10 @@ export class Room {
   /** Apply one change. Null when the rules don't allow it or it changes nothing. */
   change(id: string, n: number, action: CakeAction | FlagAction | null): BakeChange | null {
     if (!action) return null;
-    return this.edit(id, n, action.type, (bake) => applyAction(bake, action, id));
+    const change = this.edit(id, n, action.type, (bake) => applyAction(bake, action, id));
+    // A ready-made cake has something to show on every step.
+    if (change && action.type === 'surprise') this.reached = Math.max(this.reached, STEPS.indexOf('toppings'));
+    return change;
   }
 
   undo(id: string, n: number): BakeChange | null {
@@ -212,6 +219,15 @@ export class Room {
     if (this.phase !== 'wish') return;
     this.together = together;
     this.blows = {};
+  }
+
+  say(id: string, text: string, now: number): ChatLine | null {
+    const player = this.player(id);
+    const said = cleanChat(text);
+    if (!player || !said) return null;
+    const line: ChatLine = { id: randomUUID(), by: id, name: player.name, text: said, at: now };
+    this.chat = [...this.chat, line].slice(-MAX_CHAT_LINES);
+    return line;
   }
 
   blow(id: string, now: number): void {

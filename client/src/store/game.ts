@@ -88,6 +88,8 @@ interface GameState {
   pickTier: (tier: number | 'all') => void;
   dispatch: (action: CakeAction) => void;
   setTier: (patch: Partial<Tier>) => void;
+  /** Swap in a random ready-made cake. Undo brings the old one back. */
+  surprise: () => void;
   undo: () => void;
   setTool: (tool: ToppingType | null, drag?: boolean) => void;
   endToolDrag: () => void;
@@ -228,13 +230,18 @@ export const useGame = create<GameState>((set, get) => {
   dispatch: (action) => {
     if (!commit(action)) return;
     set((s) => ({ tierPick: pickIn(s.tierPick, s.cake) }));
-    const falls = action.type === 'tier:add' || action.type === 'topping:add';
+    const falls = action.type === 'tier:add' || action.type === 'topping:add' || action.type === 'surprise';
     if (falls) setTimeout(get().wobble, LANDING_MS);
     else get().wobble();
   },
   setTier: (patch) => {
     const { cake, tierPick, dispatch } = get();
     dispatch({ type: 'tier:set', tiers: tierPick === 'all' ? cake.tiers.map((_, i) => i) : [tierPick], patch });
+  },
+  surprise: () => {
+    const { dispatch, me } = get();
+    set((s) => ({ ...emptyHands, tierPick: 'all', reached: Math.max(s.reached, STEPS.indexOf('toppings')) }));
+    dispatch({ type: 'surprise', seed: Math.floor(Math.random() * 2 ** 31), by: me.id });
   },
   undo: () => {
     if (wire) return wire.undo();
@@ -389,10 +396,13 @@ export const useGame = create<GameState>((set, get) => {
   }),
   hearChange: ({ by, kind, undos }) => {
     const { me, wobble } = get();
-    set((s) => ({ undos: undos[me.id] ?? 0, tierPick: pickIn(s.tierPick, s.cake) }));
+    set((s) => ({
+      undos: undos[me.id] ?? 0, tierPick: pickIn(s.tierPick, s.cake),
+      ...(kind === 'surprise' && { reached: Math.max(s.reached, STEPS.indexOf('toppings')) }),
+    }));
     // My own changes already wobbled when I made them.
     if (by === me.id && kind !== 'undo') return;
-    if (kind === 'tier:add' || kind === 'topping:add') setTimeout(wobble, LANDING_MS);
+    if (kind === 'tier:add' || kind === 'topping:add' || kind === 'surprise') setTimeout(wobble, LANDING_MS);
     else if (kind === 'flag:add') setTimeout(wobble, PLANTING_MS);
     else if (!kind.startsWith('flag:')) wobble();
   },

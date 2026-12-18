@@ -2,6 +2,7 @@ import type { CakeAction, Edit } from './cakeActions';
 import { MAX_FLAG_TEXT, MAX_TIERS } from './constants';
 import type { FlagAction } from './flagActions';
 import { isId, isNumber, isObject, parseAnchor, parseTier, parseTopping } from './savedCake';
+import type { ChatLine, Reaction } from './social';
 import { frostingColors, playerColors, type PlayerColor } from './tokens';
 import {
   CANDLES, DRIPS, FLAVORS, FROSTINGS, PLATES, SHAPES, STEPS,
@@ -69,6 +70,8 @@ export interface Seat {
   lastN: number;
   room: RoomInfo;
   bake: BakeState;
+  /** What's been said so far. */
+  chat: ChatLine[];
 }
 
 export type SeatError = 'not-found' | 'full' | 'name' | 'gone' | 'slow-down' | 'busy';
@@ -103,6 +106,9 @@ export interface ClientEvents {
   'candle:together': (together: boolean) => void;
   'candle:blow': () => void;
   pointer: (anchor: Anchor | null) => void;
+  react: (reaction: Reaction) => void;
+  /** Answers true once it's been passed on. */
+  'chat:say': (text: string, heard: (ok: boolean) => void) => void;
 }
 
 export interface ServerEvents {
@@ -115,6 +121,8 @@ export interface ServerEvents {
   /** A fresh cake for everyone. */
   'bake:reset': (bake: BakeState) => void;
   pointer: (pointer: Pointer) => void;
+  react: (reaction: { by: string; reaction: Reaction }) => void;
+  'chat:line': (line: ChatLine) => void;
 }
 
 // The network can send anything, so nothing is used until it has been through one of these.
@@ -168,6 +176,7 @@ export function parseCakeAction(v: unknown, tiers: number, playerId: string): Ca
       return { type: 'topping:update', id: v.id, ...(anchor && { anchor }), ...(v.rotation !== undefined && { rotation: v.rotation }) };
     }
     case 'topping:remove': return isId(v.id) ? { type: 'topping:remove', id: v.id } : null;
+    case 'surprise': return isNumber(v.seed) && Number.isSafeInteger(v.seed) && v.seed >= 0 ? { type: 'surprise', seed: v.seed, by: playerId } : null;
     default: return null;
   }
 }

@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { io, type Socket } from 'socket.io-client';
-import type { BakeChange, ClientEvents, RoomInfo, Seat, SeatReply, ServerEvents } from '@sweet/shared';
+import { applyChanges, STEPS, surpriseCake } from '@sweet/shared';
+import type { BakeChange, ChatLine, ClientEvents, RoomInfo, Seat, SeatReply, ServerEvents } from '@sweet/shared';
 import { parseOrigins, startGame } from '../src/server';
 
 type Client = Socket<ServerEvents, ClientEvents>;
@@ -134,4 +135,64 @@ test('pointers reach the other player only', async () => {
 
 test('allowed addresses can be pasted with spaces, slashes, and paths', () => {
   assert.deepEqual(parseOrigins(' https://a.example/ ,https://b.example/Sweet2026/,, '), ['https://a.example', 'https://b.example']);
+});
+
+const say = (client: Client, text: string) => new Promise<boolean>((done) => client.emit('chat:say', text, done));
+
+test('chat reaches both players in order, tidied, and survives a reload', async () => {
+  const { a, b, seatA, seatB, code } = await baking();
+  const heard = next<ChatLine>(b, 'chat:line');
+  assert.equal(await say(a, '  hi\n  Sam 💗 '), true);
+  const line = await heard;
+  assert.deepEqual([line.by, line.name, line.text], [seatA.you, 'Robin', 'hi Sam 💗']);
+  assert.equal(await say(b, 'hi!'), true);
+  assert.equal(await say(b, '   '), false);
+  assert.equal(await say(b, 7 as never), false);
+  const back = await connect();
+  const again = (await ask(back, 'room:resume', { code, token: seatB.token })) as Seat;
+  assert.deepEqual(again.chat.map((l) => l.text), ['hi Sam 💗', 'hi!']);
+});
+
+test('a flood of messages is turned down', async () => {
+  const { a } = await baking();
+  const sent = await Promise.all(Array.from({ length: 30 }, (_, i) => say(a, `message ${i}`)));
+  assert.ok(sent.filter(Boolean).length < 12);
+  assert.equal(sent[0], true);
+});
+
+test('someone who takes over a seat cannot read the old chat', async () => {
+  const { a, b, code } = await baking();
+  await say(a, 'our secret');
+  const gone = next<RoomInfo>(a, 'room:state', (r) => r.players.some((p) => !p.connected));
+  b.disconnect();
+  await gone;
+  const seat = (await ask(await connect(), 'room:join', { code, name: 'Jo' })) as Seat;
+  assert.deepEqual(seat.chat, []);
+});
+
+test('reactions reach the buddy only, and made-up ones go nowhere', async () => {
+  const { a, b, seatA } = await baking();
+  const echoes: unknown[] = [];
+  a.on('react', (r) => echoes.push(r));
+  const heard = next<unknown>(b, 'react');
+  a.emit('react', 'constructor' as never);
+  a.emit('react', 'clap');
+  assert.deepEqual(await heard, { by: seatA.you, reaction: 'clap' });
+  assert.deepEqual(echoes, []);
+});
+
+test('a surprise cake lands whole on both sides and opens every step', async () => {
+  const { a, b, seatA, seatB, code } = await baking();
+  const heard = next<BakeChange>(b, 'bake:changed');
+  a.emit('cake:update', 1, { type: 'surprise', seed: 42, by: 'nobody' });
+  const change = await heard;
+  const want = surpriseCake(42, seatA.you);
+  const { cake } = applyChanges({ cake: seatB.bake.cake, flags: [] }, change.changes);
+  assert.deepEqual({ plate: cake.plate, shape: cake.shape, tiers: cake.tiers, toppings: cake.toppings }, want);
+  const again = (await ask(await connect(), 'room:resume', { code, token: seatB.token })) as Seat;
+  assert.deepEqual(again.bake.cake, cake);
+  assert.equal(again.room.reached, STEPS.indexOf('toppings'));
+  const undone = next<BakeChange>(a, 'bake:changed', (c) => c.kind === 'undo');
+  a.emit('bake:undo', 2);
+  assert.deepEqual(applyChanges({ cake, flags: [] }, (await undone).changes).cake, seatB.bake.cake);
 });

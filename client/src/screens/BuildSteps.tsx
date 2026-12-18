@@ -6,8 +6,10 @@ import {
 } from '@sweet/shared';
 import { toppingDefs } from '../cake/toppings';
 import { press, touch } from '../lib/touch';
+import { sound } from '../lib/sound';
 import { toppingThumbs } from '../lib/toppingThumbs';
 import { useGame, type Step } from '../store/game';
+import { Chip } from '../ui/Chip';
 import { OptionCard, Options } from '../ui/OptionCard';
 import { PlateIcon } from '../ui/PlateIcon';
 import { TierIcon } from '../ui/TierIcon';
@@ -51,10 +53,41 @@ function TierPicker() {
   );
 }
 
+/** For anyone who doesn't know where to start: a whole cake they can then change. */
+function SurpriseMe() {
+  const surprise = useGame((s) => s.surprise);
+  // Asks first when it would replace toppings somebody placed by hand.
+  const precious = useGame((s) => s.cake.toppings.some((t) => !t.id.startsWith('surprise-')));
+  const surprised = useGame((s) => s.cake.toppings.some((t) => t.id.startsWith('surprise-')));
+  const [asking, setAsking] = useState(false);
+  const go = () => {
+    setAsking(false);
+    surprise();
+    sound.start();
+  };
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-sm font-bold text-cocoa-soft">
+      {asking && precious ? (
+        <>
+          <span>This swaps out the cake you have. Flags stay.</span>
+          <Chip on onClick={go}>Swap it</Chip>
+          <Chip onClick={() => setAsking(false)}>Keep mine</Chip>
+        </>
+      ) : (
+        <>
+          <span>{surprised ? 'Not quite it? Roll again, or make it yours.' : 'Not sure where to start?'}</span>
+          <Chip onClick={() => (precious ? setAsking(true) : go())}>🎲 Surprise me</Chip>
+        </>
+      )}
+    </div>
+  );
+}
+
 function PlateStep() {
   const plate = useGame((s) => s.cake.plate);
   const dispatch = useGame((s) => s.dispatch);
   return (
+    <>
     <Options label="Cake stand" columns="grid-cols-4 short:grid-cols-2">
       {PLATES.map((p) => (
         <OptionCard key={p} label={plateNames[p]} selected={plate === p} onSelect={() => dispatch({ type: 'plate', plate: p })}>
@@ -62,6 +95,8 @@ function PlateStep() {
         </OptionCard>
       ))}
     </Options>
+    <SurpriseMe />
+    </>
   );
 }
 
