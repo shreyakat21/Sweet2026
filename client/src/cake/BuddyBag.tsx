@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react';
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { colors, playerColors, type PlayerColor } from '@sweet/shared';
+import { clampAnchor, colors, playerColors, type PlayerColor } from '@sweet/shared';
 import { stickAxis } from '../flags/Flag';
 import { merge, part, turned } from '../lib/geometry';
 import { material } from '../lib/materials';
@@ -12,8 +12,8 @@ import { useBuddy, useGame } from '../store/game';
 import { labelPosition } from './labelPosition';
 import { placeOn } from './placement';
 
-/** A pointer that hasn't moved for this long is probably just resting there. */
-const IDLE_MS = 8000;
+/** Where the bag waits until they point at something. */
+const REST = { tier: 2, face: 'top', u: 0.12, v: 0.55 } as const;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Piping bag standing on its nozzle: a dab of cream, a gold tip, soft folds, and a twisted top. */
@@ -34,6 +34,7 @@ function bagGeometry(color: PlayerColor): THREE.BufferGeometry {
 /** The other player's pointer: a little piping bag hopping around the cake with their name on it. */
 export function BuddyBag() {
   const player = useBuddy();
+  const here = player?.connected ?? false;
   const color = player?.color ?? 'mint';
   const geometry = useMemo(() => bagGeometry(color), [color]);
   const root = useRef<THREE.Group>(null);
@@ -48,8 +49,7 @@ export function BuddyBag() {
     const dt = tick(delta);
     const m = motion.current;
     const { cake } = useGame.getState();
-    const resting = performance.now() - buddy.at > IDLE_MS;
-    const anchor = buddy.anchor && !resting && buddy.anchor.tier < cake.tiers.length ? buddy.anchor : null;
+    const anchor = here ? clampAnchor(cake.tiers.length, buddy.anchor ?? REST) : null;
     const hidden = m.size < 0.02;
     m.size = THREE.MathUtils.damp(m.size, anchor ? 1 : 0, 14, dt);
     g.visible = m.size > 0.02;

@@ -1,8 +1,8 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import {
-  cleanCode, cleanName, parseAnchor, parseCakeAction, parseCandle, parseColor, parseFlagAction, parseMove, parseStep, POINTER_MS,
-  type ClientEvents, type SeatReply, type ServerEvents,
+  cleanCode, CODE_LENGTH, cleanName, MAX_CHAT, parseAnchor, parseCakeAction, parseCandle, parseColor, parseFlagAction, parseKeepsake, parseMove, parseView, isId, parseReaction, parseStep,
+  type Checkup, type ClientEvents, type SeatReply, type ServerEvents,
 } from '@sweet/shared';
 import { newCode, Room, type Seated } from './room';
 
@@ -37,7 +37,7 @@ const short = (v: unknown, max: number): string => (typeof v === 'string' && v.l
 /** Adds the game to an HTTP server. The server holds the one true copy of every cake. */
 export function startGame(http: HttpServer, origin: string[]) {
   const io = new Server<ClientEvents, ServerEvents>(http, {
-    cors: { origin }, maxHttpBufferSize: 32_000, pingInterval: 10_000, pingTimeout: 8_000,
+    cors: { origin }, maxHttpBufferSize: 100_000, pingInterval: 10_000, pingTimeout: 8_000,
   });
   const rooms = new Map<string, Room>();
   /** The live connection for each player id. */
@@ -53,7 +53,10 @@ export function startGame(http: HttpServer, origin: string[]) {
     let place: Place | null = null;
     const enough = bucket(150, 60);
     const knock = bucket(12, 0.5);
-    let pointed = 0;
+    const chatty = bucket(8, 1);
+    const cheering = bucket(12, 5);
+    // Bursts are fine: a slow line delivers a second's worth of movement at once, and the last one matters most.
+    const moving = bucket(80, 45);
 
     const tell = (room: Room) => io.to(room.code).emit('room:state', room.info);
 
@@ -93,7 +96,7 @@ export function startGame(http: HttpServer, origin: string[]) {
       place = { room, id: player.id };
       void socket.join(room.code);
       socket.to(room.code).emit('room:state', room.info);
-      return { ok: true, you: player.id, token: player.token, lastN: player.lastN, room: room.info, bake: room.state };
+      return { ok: true, you: player.id, token: player.token, lastN: player.lastN, room: room.info, bake: room.state, chat: room.chat, view: room.view };
     };
 
     /** Wraps a request that ends with a seat, or a reason why not. */
@@ -129,6 +132,34 @@ export function startGame(http: HttpServer, origin: string[]) {
       const room = rooms.get(cleanCode(short(q.code, 20)));
       const player = room?.resume(short(q.token, 64));
       return room && player ? seat(room, player) : { ok: false, error: 'gone' };
+    }));
+    socket.on('room:restore', ask((q) => {
+      const kept = parseKeepsake(q);
+      if (!kept || kept.code.length !== CODE_LENGTH) return { ok: false, error: 'gone' };
+      let room = rooms.get(kept.code);
+      if (!room) {
+        if (rooms.size >= MAX_ROOMS) return { ok: false, error: 'busy' };
+        room = Room.reopen(kept);
+        rooms.set(kept.code, room);
+      }
+      const player = room.reclaim(kept.you);
+      return player ? seat(room, player) : { ok: false, error: 'gone' };
+    }));
+    socket.on('room:check', (rev: unknown, reply: unknown) => {
+      if (typeof reply !== 'function') return;
+      const player = place?.room.player(place.id);
+      const { room } = place ?? {};
+      const answer: Checkup | null = room && player && enough()
+        ? { rev: room.rev, lastN: player.lastN, room: room.info, view: room.view, bake: rev === room.rev ? null : room.state } : null;
+      (reply as (c: Checkup | null) => void)(answer);
+    });
+    socket.on('view', seated(({ room, id }, v: unknown) => {
+      const view = parseView(v);
+      const shared = view && room.setView(id, view);
+      if (shared) socket.to(room.code).emit('view', shared);
+    }));
+    socket.on('look', seated(({ room }, v: unknown) => {
+      if (v === null || isId(v)) socket.to(room.code).emit('look', v);
     }));
     socket.on('room:leave', () => stepOut(true));
     socket.on('disconnect', () => stepOut(false));
@@ -183,15 +214,20 @@ export function startGame(http: HttpServer, origin: string[]) {
     }
     socket.on('bake:undo', change(({ room, id }, _, n) => room.undo(id, n)));
 
+    socket.on('react', (v: unknown) => {
+      const reaction = parseReaction(v);
+      if (place && reaction && cheering()) socket.to(place.room.code).emit('react', { by: place.id, reaction });
+    });
+    socket.on('chat:say', (text: unknown, heard: unknown) => {
+      const line = place && chatty() ? place.room.say(place.id, short(text, MAX_CHAT * 8), Date.now()) : null;
+      if (place && line) io.to(place.room.code).emit('chat:line', line);
+      if (typeof heard === 'function') (heard as (ok: boolean) => void)(line !== null);
+    });
+
     socket.on('pointer', (v: unknown) => {
-      if (!place) return;
-      const now = Date.now();
-      // Extra moves are dropped, but the news that a pointer left the cake always gets through.
-      if (v === null ? !enough() : now - pointed < POINTER_MS * 0.6) return;
-      pointed = now;
+      if (!place || !moving()) return;
       const anchor = parseAnchor(v, place.room.tiers);
-      const to = socket.to(place.room.code);
-      (anchor ? to.volatile : to).emit('pointer', { by: place.id, anchor });
+      socket.to(place.room.code).emit('pointer', { by: place.id, anchor });
     });
   });
 

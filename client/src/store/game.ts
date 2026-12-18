@@ -22,6 +22,8 @@ export interface Wire {
   blow: () => void;
 }
 let wire: Wire | null = null;
+/** The step I just asked for. Until the server agrees, older news about the step is ignored. */
+let asked: { step: number; until: number } | null = null;
 export const setWire = (next: Wire | null): void => { wire = next; };
 
 /** Look of the next topping, fixed ahead of time so the preview matches what lands. */
@@ -88,6 +90,8 @@ interface GameState {
   pickTier: (tier: number | 'all') => void;
   dispatch: (action: CakeAction) => void;
   setTier: (patch: Partial<Tier>) => void;
+  /** Swap in a random ready-made cake. Undo brings the old one back. */
+  surprise: () => void;
   undo: () => void;
   setTool: (tool: ToppingType | null, drag?: boolean) => void;
   endToolDrag: () => void;
@@ -220,7 +224,10 @@ export const useGame = create<GameState>((set, get) => {
     const { me, done } = get();
     const at = STEPS.indexOf(step);
     if (wire && done.includes(me.id)) wire.move('not-done');
-    wire?.step(at);
+    if (wire) {
+      asked = { step: at, until: Date.now() + 3000 };
+      wire.step(at);
+    }
     set((s) => ({ ...emptyHands, step, reached: Math.max(s.reached, at), ...(!wire && { done: [], phase: 'build' as const }) }));
   },
   pickTier: (tierPick) => set({ tierPick }),
@@ -228,13 +235,18 @@ export const useGame = create<GameState>((set, get) => {
   dispatch: (action) => {
     if (!commit(action)) return;
     set((s) => ({ tierPick: pickIn(s.tierPick, s.cake) }));
-    const falls = action.type === 'tier:add' || action.type === 'topping:add';
+    const falls = action.type === 'tier:add' || action.type === 'topping:add' || action.type === 'surprise';
     if (falls) setTimeout(get().wobble, LANDING_MS);
     else get().wobble();
   },
   setTier: (patch) => {
     const { cake, tierPick, dispatch } = get();
     dispatch({ type: 'tier:set', tiers: tierPick === 'all' ? cake.tiers.map((_, i) => i) : [tierPick], patch });
+  },
+  surprise: () => {
+    const { dispatch, me } = get();
+    set((s) => ({ ...emptyHands, tierPick: 'all', reached: Math.max(s.reached, STEPS.indexOf('toppings')) }));
+    dispatch({ type: 'surprise', seed: Math.floor(Math.random() * 2 ** 31), by: me.id });
   },
   undo: () => {
     if (wire) return wire.undo();
@@ -305,9 +317,10 @@ export const useGame = create<GameState>((set, get) => {
   submitCard: (text) => {
     const { card, flagAction } = get();
     if (!card) return;
+    // In one go, so there's never a moment with empty hands in between.
+    if (!card.id) return set({ card: null, holding: { id: newId(), text }, selected: null, focus: null });
     set({ card: null });
-    if (card.id) flagAction({ type: 'flag:edit', id: card.id, text });
-    else set({ holding: { id: newId(), text }, selected: null, focus: null });
+    flagAction({ type: 'flag:edit', id: card.id, text });
   },
   plant: (anchor) => {
     const { holding, me, flagAction } = get();
@@ -360,6 +373,7 @@ export const useGame = create<GameState>((set, get) => {
 
   enterRoom: (you, room, undos, first) => {
     const s = get();
+    asked = null;
     if (first && !s.room && s.reached) {
       const { cake, flags, history, step, reached, phase, done, bakeId, kept, candle } = s;
       aside = { cake, flags, history, step, reached, phase, done, bakeId, kept, candle };
@@ -367,6 +381,7 @@ export const useGame = create<GameState>((set, get) => {
     const seat = room.players.find((p) => p.id === you)!;
     set({
       ...(first && { ...freshBake(), step: STEPS[seat.step]!, screen: room.phase === 'lobby' ? 'lobby' as const : 'build' as const, viewing: null }),
+      ...(!first && s.bakeId !== room.bakeId && { ...emptyHands, reached: 0, kept: null }),
       me: seat, room: null, undos: undos[you] ?? 0,
     });
     get().hearRoom(room);
@@ -374,6 +389,8 @@ export const useGame = create<GameState>((set, get) => {
   hearRoom: (room) => set((s) => {
     const me = room.players.find((p) => p.id === s.me.id);
     if (!me) return {};
+    const at = room.step ?? null;
+    if (asked && (asked.step === at || Date.now() > asked.until)) asked = null;
     const phase = room.phase === 'lobby' ? 'build' : room.phase;
     const started = s.room?.phase === 'lobby' && room.phase !== 'lobby';
     // Keep the same list while nobody changed, so the cake doesn't redraw for nothing.
@@ -389,10 +406,13 @@ export const useGame = create<GameState>((set, get) => {
   }),
   hearChange: ({ by, kind, undos }) => {
     const { me, wobble } = get();
-    set((s) => ({ undos: undos[me.id] ?? 0, tierPick: pickIn(s.tierPick, s.cake) }));
+    set((s) => ({
+      undos: undos[me.id] ?? 0, tierPick: pickIn(s.tierPick, s.cake),
+      ...(kind === 'surprise' && { reached: Math.max(s.reached, STEPS.indexOf('toppings')) }),
+    }));
     // My own changes already wobbled when I made them.
     if (by === me.id && kind !== 'undo') return;
-    if (kind === 'tier:add' || kind === 'topping:add') setTimeout(wobble, LANDING_MS);
+    if (kind === 'tier:add' || kind === 'topping:add' || kind === 'surprise') setTimeout(wobble, LANDING_MS);
     else if (kind === 'flag:add') setTimeout(wobble, PLANTING_MS);
     else if (!kind.startsWith('flag:')) wobble();
   },
@@ -417,6 +437,14 @@ export const useGame = create<GameState>((set, get) => {
     return { ...freshBake(), ...back, me, players: [me], room: null, undos: 0, together: false, screen: screen === 'build' ? 'landing' as const : screen };
   }),
   };
+});
+
+/** In the middle of something that shouldn't be snatched away. */
+const busy = (s: GameState): boolean => Boolean(s.card || s.holding || s.moving || s.toolDrag);
+// Both players are always on the same step. Anyone writing or placing something finishes first, then catches up.
+useGame.subscribe((s) => {
+  const step = s.room && s.phase === 'build' ? STEPS[s.room.step] : undefined;
+  if (step && step !== s.step && !asked && !busy(s)) useGame.setState({ ...emptyHands, step });
 });
 
 // Keep the solo cake safe from a reload, or a phone closing the tab to save memory.

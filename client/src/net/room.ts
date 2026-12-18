@@ -1,10 +1,11 @@
 import { io, type Socket } from 'socket.io-client';
 import { create } from 'zustand';
 import {
-  cleanCode, createMirror, POINTER_MS, STEPS,
-  type Anchor, type ClientEvents, type Mirror, type Pending, type PlayerColor, type Seat, type SeatError, type SeatReply, type ServerEvents,
+  cleanCode, createMirror, POINTER_MS,
+  type Anchor, type ClientEvents, type Reaction, type Mirror, type Pending, type PlayerColor, type SharedView, type View, type Checkup, type Keepsake, type Seat, type SeatError, type SeatReply, type ServerEvents,
 } from '@sweet/shared';
 import { setWire, useGame, type Wire } from '../store/game';
+import { useSocial } from '../store/social';
 
 /** Same address as the page unless the server lives somewhere else. */
 const SERVER = (import.meta.env.VITE_SERVER_URL as string | undefined) || undefined;
@@ -49,11 +50,20 @@ const keptSeat = (): { code: string; token: string } | null => {
 let socket: Socket<ServerEvents, ClientEvents> | null = null;
 let mine: { code: string; token: string } | null = null;
 let mirror: Mirror | null = null;
+let me = '';
+/** Last change seen from the server. Null while it's too old to count them. */
+let rev: number | null = null;
 /** True between taking a seat and losing the connection. Changes made outside that wait for the next seat. */
 let seated = false;
 
 /** The other player's spot on the cake. `poke` goes up each time they add something. */
-export const buddy: { anchor: Anchor | null; at: number; poke: number } = { anchor: null, at: 0, poke: 0 };
+export const buddy: { anchor: Anchor | null; poke: number } = { anchor: null, poke: 0 };
+
+/** Where the other player last turned the camera. The rig follows whenever `seq` changes. */
+export const theirView: { now: SharedView | null } = { now: null };
+const seeView = (view: SharedView | null) => {
+  if (view && view.by !== me && view.seq !== theirView.now?.seq) theirView.now = view;
+};
 
 function send({ n, action }: Pending) {
   if (!seated || !socket) return;
@@ -85,18 +95,25 @@ function show() {
 }
 
 function takeSeat(seat: Seat) {
+  // A different seat means a different player, whose old unsent changes don't belong here.
+  if (me !== seat.you) mirror = null;
+  me = seat.you;
   const returning = mirror !== null;
   mine = { code: seat.room.code, token: seat.token };
   keepSeat(mine);
   mirror ??= createMirror(seat.you, seat.bake, seat.lastN);
   const unheard = mirror.catchUp({ cake: seat.bake.cake, flags: seat.bake.flags }, seat.lastN);
+  rev = seat.bake.rev ?? null;
   seated = true;
   setWire(wire);
   useLink.setState({ status: 'on', notice: null });
+  // A server that hasn't been updated yet sends no chat.
+  useSocial.getState().catchUp(seat.chat ?? [], returning);
   useGame.getState().enterRoom(seat.you, seat.room, seat.bake.undos, !returning);
   show();
   unheard.forEach(send);
-  if (returning) wire.step(STEPS.indexOf(useGame.getState().step));
+  theirView.now = null;
+  seeView(seat.view ?? null);
 }
 
 /** Forget the seat. The cake stays on the table when the kitchen closed by itself. */
@@ -104,10 +121,14 @@ function giveUp(notice: string | null, keepCake: boolean) {
   seated = false;
   mine = null;
   mirror = null;
+  me = '';
+  rev = null;
   buddy.anchor = null;
+  theirView.now = null;
   keepSeat(null);
   setWire(null);
   socket?.disconnect();
+  useSocial.getState().clear();
   useGame.getState().leaveRoom(keepCake);
   useLink.setState({ status: 'off', notice });
 }
@@ -117,34 +138,104 @@ function resume() {
   socket.timeout(8000).emit('room:resume', mine, (late: Error | null, reply?: SeatReply) => {
     if (!mine) return;
     if (reply?.ok) takeSeat(reply);
-    else if (late || (reply && reply.error !== 'gone')) setTimeout(resume, 3000);
-    else giveUp(useGame.getState().room && useGame.getState().room?.phase !== 'lobby'
-      ? 'The shared kitchen closed, but your cake is still here.' : reasons.gone, true);
+    else if (late || (reply && reply.error !== 'gone')) again();
+    else reopen();
+  });
+}
+/** One more try soon, unless the connection drops first, which brings its own. */
+function again() {
+  const s = socket;
+  setTimeout(() => { if (s?.connected && !seated) resume(); }, 1500);
+}
+
+/** The server forgot this room, most likely because it restarted. Hand it our copy so baking carries on. */
+function reopen() {
+  const { room } = useGame.getState();
+  const bake = mirror?.view;
+  if (!room || !bake || room.phase === 'lobby' || !socket) {
+    return giveUp(room && room.phase !== 'lobby' ? 'The shared kitchen closed, but your cake is still here.' : reasons.gone, true);
+  }
+  const { players, phase, step, bakeId, reached, candle, together, code } = room;
+  const kept: Keepsake = { code, you: me, room: { players, phase, step, bakeId, reached, candle, together }, cake: bake.cake, flags: bake.flags };
+  socket.timeout(8000).emit('room:restore', kept, (late: Error | null, reply?: SeatReply) => {
+    if (!mine) return;
+    if (reply?.ok) takeSeat(reply);
+    else if (late || (reply && reply.error !== 'gone')) again();
+    else giveUp('The shared kitchen closed, but your cake is still here.', true);
   });
 }
 
+const CHECK_MS = 2000;
+let checking = false;
+/** Ask whether anything was missed, and take the server's copy if so. A line that's gone quiet gets replaced. */
+function checkUp() {
+  if (!mine || !socket) return;
+  if (!socket.connected) return void socket.connect();
+  if (!seated || rev === null || checking) return;
+  checking = true;
+  const s = socket;
+  const asked = me;
+  s.timeout(2500).emit('room:check', rev, (late: Error | null, news?: Checkup | null) => {
+    checking = false;
+    if (!seated || me !== asked || !mirror) return;
+    if (late) {
+      s.disconnect().connect();
+      return;
+    }
+    if (!news) return;
+    if (news.bake && news.rev !== rev) {
+      mirror.catchUp({ cake: news.bake.cake, flags: news.bake.flags }, news.lastN);
+      rev = news.rev;
+    } else mirror.heard(news.lastN);
+    useGame.getState().hearRoom(news.room);
+    show();
+    if (!news.view) theirView.now = null;
+    seeView(news.view);
+  });
+}
+setInterval(checkUp, CHECK_MS);
+// Phones and laptops wake up with a dead connection that still looks alive.
+for (const event of ['online', 'focus', 'pageshow']) window.addEventListener(event, checkUp);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUp(); });
+
 function open(): Socket<ServerEvents, ClientEvents> {
   if (socket) return socket;
-  const options = { autoConnect: false, reconnectionDelayMax: 4000 };
+  const options = { autoConnect: false, reconnectionDelay: 300, reconnectionDelayMax: 1500 };
   const s: Socket<ServerEvents, ClientEvents> = SERVER ? io(SERVER, options) : io(options);
   s.on('connect', resume);
-  s.on('disconnect', () => {
+  s.on('disconnect', (why) => {
     seated = false;
+    checking = false;
     buddy.anchor = null;
-    if (mine) useLink.setState({ status: 'lost' });
+    if (!mine) return;
+    useLink.setState({ status: 'lost' });
+    // The only kind of goodbye that isn't retried automatically.
+    if (why === 'io server disconnect') setTimeout(() => { if (mine) s.connect(); }, 300);
   });
   s.on('room:state', (room) => {
     if (room.players.some((p) => !p.connected)) buddy.anchor = null;
+    // A new step starts from its own camera angle, so an earlier one no longer counts.
+    const was = useGame.getState().room;
+    if (was?.step !== room.step || was?.phase !== room.phase) theirView.now = null;
     useGame.getState().hearRoom(room);
   });
   s.on('room:replaced', () => giveUp('This seat was opened in another tab, so this one stepped aside.', false));
   s.on('bake:changed', (change) => {
     if (!mirror) return;
+    const missed = rev !== null && change.rev !== rev + 1;
+    if (rev !== null) rev = missed ? -1 : change.rev;
     mirror.accept(change);
     show();
     const game = useGame.getState();
     game.hearChange(change);
-    if (change.by !== game.me.id) buddy.poke++;
+    if (change.by !== game.me.id) {
+      buddy.poke++;
+      // Fingers don't hover, so what they just touched says where they are.
+      const [only, more] = change.changes;
+      const thing = only?.after;
+      if (!more && typeof thing === 'object' && thing && 'anchor' in thing) buddy.anchor = thing.anchor as Anchor;
+    }
+    if (missed) checkUp();
   });
   s.on('bake:refused', (n) => {
     mirror?.refuse(n);
@@ -152,12 +243,21 @@ function open(): Socket<ServerEvents, ClientEvents> {
   });
   s.on('bake:reset', (bake) => {
     mirror?.reset({ cake: bake.cake, flags: bake.flags });
+    rev = bake.rev ?? null;
     show();
   });
   s.on('pointer', ({ anchor }) => {
-    buddy.anchor = anchor;
-    buddy.at = performance.now();
+    if (anchor) buddy.anchor = anchor;
   });
+  s.on('view', seeView);
+  s.on('look', (flag) => {
+    const game = useGame.getState();
+    if (game.phase !== 'build' || game.card || game.holding || game.moving) return;
+    heardLook = flag;
+    useGame.setState({ focus: flag });
+  });
+  s.on('chat:line', (line) => useSocial.getState().hear(line, line.by === useGame.getState().me.id));
+  s.on('react', ({ by, reaction }) => useSocial.getState().float(by, reaction));
   socket = s;
   return s;
 }
@@ -227,21 +327,47 @@ export function leaveRoom(): void {
   giveUp(null, false);
 }
 
-let sentAt = 0;
-let later = 0;
-/** Show the other player where this one is pointing, about 20 times a second. */
-export function pointAt(anchor: Anchor | null): void {
-  if (!seated || !socket) return;
-  clearTimeout(later);
-  const wait = anchor ? sentAt + POINTER_MS - performance.now() : 0;
-  const go = () => {
-    sentAt = performance.now();
-    if (seated) socket?.emit('pointer', anchor);
-  };
-  // The last move always gets sent, so the bag stops where the pointer did.
-  if (wait <= 0) go();
-  else later = window.setTimeout(go, wait);
+export function react(reaction: Reaction): void {
+  if (!seated) return;
+  socket?.emit('react', reaction);
+  useSocial.getState().float(useGame.getState().me.id, reaction);
 }
+
+/** True once the server has passed the message on. */
+export function say(text: string): Promise<boolean> {
+  return new Promise((done) => {
+    if (!seated || !socket) return done(false);
+    socket.timeout(5000).emit('chat:say', text, (late: Error | null, ok?: boolean) => done(!late && ok === true));
+  });
+}
+
+/** Sends at most 20 times a second. The last one always goes, so both screens stop in the same place. */
+function steady<T>(emit: (value: T) => void) {
+  let sentAt = 0;
+  let later = 0;
+  return (value: T): void => {
+    if (!seated) return;
+    clearTimeout(later);
+    const go = () => {
+      sentAt = performance.now();
+      if (seated) emit(value);
+    };
+    const wait = sentAt + POINTER_MS - performance.now();
+    if (wait <= 0) go();
+    else later = window.setTimeout(go, wait);
+  };
+}
+/** Show the other player where this one is pointing. */
+export const pointAt = steady((anchor: Anchor) => socket?.emit('pointer', anchor));
+/** Turn the other player's camera along with this one. */
+export const shareView = steady((view: View) => socket?.emit('view', view));
+
+let heardLook: string | null = null;
+useGame.subscribe((s, was) => {
+  if (s.focus === was.focus || !s.room || s.focus === heardLook) return;
+  heardLook = s.focus;
+  if (seated) socket?.emit('look', s.focus);
+});
 
 /** Take the same seat back after a reload. True when there was one. */
 export function returnToSeat(): boolean {

@@ -50,6 +50,7 @@ function Surfaces() {
     e.stopPropagation();
     if (e.delta > TAP) return;
     const s = useGame.getState();
+    if (s.room) pointAt(locate(e, tier));
     if (s.step === 'tiers' || s.step === 'frosting' || s.step === 'drip') s.pickTier(tier);
     if (s.step === 'flags') {
       if (s.holding) s.plant(locate(e, tier));
@@ -87,7 +88,6 @@ function Surfaces() {
           key={i} visible={false} geometry={hitGeometry(shape, i)} position-y={tierBase(i)}
           onPointerMove={(e) => onMove(e, i)} onClick={(e) => onClick(e, i)}
           onPointerOut={() => {
-            pointAt(null);
             if (useGame.getState().ghost) useGame.getState().setGhost(null);
           }}
         />

@@ -1,7 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
-  applyAction, candleOut, CODE_LENGTH, CODE_LETTERS, MAX_PLAYERS, newCake, recordEdit, undoLast,
-  type Bake, type BakeChange, type BakeState, type CakeAction, type CandleStyle, type Edit, type FlagAction, type PhaseMove, type PlayerColor,
+  applyAction, candleOut, cleanChat, MAX_CHAT_LINES, STEPS, CODE_LENGTH, CODE_LETTERS, MAX_PLAYERS, newCake, recordEdit, undoLast,
+  type Bake, type BakeChange, type BakeState, type CakeAction, type CandleStyle, type ChatLine, type Keepsake, type SharedView, type View, type Edit, type FlagAction, type PhaseMove, type PlayerColor,
   type RoomInfo, type RoomPlayer,
 } from '@sweet/shared';
 
@@ -31,24 +31,57 @@ export class Room {
   private bake: Bake = newBake();
   private history: Edit[] = [];
   private reached = 0;
+  private step = 0;
+  rev = 0;
+  view: SharedView | null = null;
+  private views = 0;
+  /** Seats in a reopened room whose players haven't come back yet, by id. */
+  private expected = new Set<string>();
   private candle: CandleStyle = 'numbers';
   private together = false;
   private done: string[] = [];
   private again: string[] = [];
   private blows: Record<string, number> = {};
+  /** Kept only while the room is open. */
+  chat: ChatLine[] = [];
 
   constructor(code: string) {
     this.code = code;
   }
 
+  /** Reopen a room from a player's copy, for when this server has restarted since. */
+  static reopen({ code, room, cake, flags }: Keepsake): Room {
+    const next = new Room(code);
+    next.players = room.players.map((p) => ({ ...p, token: '', lastN: 0 }));
+    next.expected = new Set(room.players.map((p) => p.id));
+    next.phase = room.phase;
+    next.step = room.step;
+    next.bakeId = room.bakeId;
+    next.reached = room.reached;
+    next.candle = room.candle;
+    next.together = room.together;
+    next.bake = { cake, flags };
+    return next;
+  }
+
+  /** Give a returning player their seat in a reopened room. Only the two who were there know the ids. */
+  reclaim(id: string): Seated | null {
+    const player = this.player(id);
+    if (!player || !this.expected.delete(id)) return null;
+    player.token = randomBytes(18).toString('base64url');
+    player.connected = true;
+    this.emptySince = null;
+    return player;
+  }
+
   get info(): RoomInfo {
-    const { code, phase, bakeId, reached, candle, together, done, again, blows } = this;
+    const { code, phase, step: at, bakeId, reached, candle, together, done, again, blows } = this;
     const players = this.players.map(({ id, name, color, ready, connected, step }) => ({ id, name, color, ready, connected, step }));
-    return { code, players, phase, bakeId, reached, candle, together, done, again, blows };
+    return { code, players, phase, step: at, bakeId, reached, candle, together, done, again, blows };
   }
 
   get state(): BakeState {
-    return { ...this.bake, undos: this.undos };
+    return { ...this.bake, rev: this.rev, undos: this.undos };
   }
 
   get tiers(): number {
@@ -73,12 +106,15 @@ export class Room {
     if (this.players.length >= MAX_PLAYERS) {
       const away = this.players.find((p) => !p.connected);
       if (!away) return null;
+      this.expected.delete(away.id);
       Object.assign(away, { name, token, connected: true });
+      // Whoever takes over a seat doesn't get to read what was said before.
+      this.chat = [];
       this.emptySince = null;
       return away;
     }
     const color = starting.find((c) => !this.players.some((p) => p.color === c))!;
-    const player: Seated = { id: randomUUID(), name, color, ready: false, connected: true, step: 0, token, lastN: 0 };
+    const player: Seated = { id: randomUUID(), name, color, ready: false, connected: true, step: this.step, token, lastN: 0 };
     this.players.push(player);
     this.emptySince = null;
     return player;
@@ -123,17 +159,32 @@ export class Room {
     if (this.players.length === MAX_PLAYERS && this.players.every((p) => p.ready && p.connected)) this.phase = 'build';
   }
 
+  /** Moves both players, so they're always looking at the same thing. */
   setStep(id: string, step: number): void {
-    const player = this.player(id);
-    if (!player || this.phase !== 'build') return;
-    player.step = step;
+    if (!this.player(id) || this.phase !== 'build') return;
+    if (step !== this.step) {
+      // There's more to do after all, so nobody is finished.
+      this.done = [];
+      this.view = null;
+    }
+    this.step = step;
+    for (const p of this.players) p.step = step;
     this.reached = Math.max(this.reached, step);
+  }
+
+  setView(id: string, view: View): SharedView | null {
+    if (!this.player(id) || this.phase === 'lobby') return null;
+    this.view = { ...view, by: id, seq: ++this.views };
+    return this.view;
   }
 
   /** Apply one change. Null when the rules don't allow it or it changes nothing. */
   change(id: string, n: number, action: CakeAction | FlagAction | null): BakeChange | null {
     if (!action) return null;
-    return this.edit(id, n, action.type, (bake) => applyAction(bake, action, id));
+    const change = this.edit(id, n, action.type, (bake) => applyAction(bake, action, id));
+    // A ready-made cake has something to show on every step.
+    if (change && action.type === 'surprise') this.reached = Math.max(this.reached, STEPS.indexOf('toppings'));
+    return change;
   }
 
   undo(id: string, n: number): BakeChange | null {
@@ -151,7 +202,7 @@ export class Room {
     if (!edit.changes.length) return null;
     this.bake = after;
     this.history = [...this.history, edit].slice(-HISTORY);
-    return { by: id, n, kind, changes: edit.changes.map((c) => ({ key: c.key, after: c.after })), undos: this.undos };
+    return { by: id, n, rev: ++this.rev, kind, changes: edit.changes.map((c) => ({ key: c.key, after: c.after })), undos: this.undos };
   }
 
   /** True when it started a new cake, which everyone needs sent in full. */
@@ -167,6 +218,7 @@ export class Room {
     }
     if (this.phase === 'lobby') return false;
     if (to === 'back') {
+      this.view = null;
       this.phase = 'build';
       this.done = [];
       this.again = [];
@@ -188,6 +240,7 @@ export class Room {
 
   private toWish(): void {
     this.phase = 'wish';
+    this.view = null;
     this.blows = {};
     this.again = [];
   }
@@ -198,6 +251,9 @@ export class Room {
     this.bake = newBake();
     this.history = [];
     this.reached = 0;
+    this.step = 0;
+    this.view = null;
+    this.rev++;
     this.done = [];
     this.again = [];
     this.blows = {};
@@ -212,6 +268,15 @@ export class Room {
     if (this.phase !== 'wish') return;
     this.together = together;
     this.blows = {};
+  }
+
+  say(id: string, text: string, now: number): ChatLine | null {
+    const player = this.player(id);
+    const said = cleanChat(text);
+    if (!player || !said) return null;
+    const line: ChatLine = { id: randomUUID(), by: id, name: player.name, text: said, at: now };
+    this.chat = [...this.chat, line].slice(-MAX_CHAT_LINES);
+    return line;
   }
 
   blow(id: string, now: number): void {
